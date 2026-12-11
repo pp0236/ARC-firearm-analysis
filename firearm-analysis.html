@@ -1,0 +1,1555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARC Raiders — Firearm Tuning</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0"></script>
+<link rel="stylesheet" href="firearm-analysis.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="hamburger-btn" id="hamburger-btn" title="Settings">☰</button>
+    <h1>ARC Raiders <span>Firearm Tuning</span></h1>
+    <span style="color:var(--muted);font-size:12px">Tune &amp; analyze firearm stats, DPS, TTK, and balance</span>
+  </header>
+
+  <div id="main">
+    <div id="sidebar-wrap">
+    <aside id="sidebar">
+      <div style="display:flex;justify-content:flex-end;margin:6px 12px 2px;flex-shrink:0">
+        <button id="sidebar-collapse-btn" title="Hide sidebar" style="background:none;border:1px solid transparent;border-radius:var(--radius);color:var(--muted);cursor:pointer;font-size:11px;padding:3px 8px;line-height:1;font-family:inherit;transition:all .15s;display:flex;align-items:center;gap:4px">◂ <span style="font-size:10px;text-transform:uppercase;letter-spacing:.5px">Hide</span></button>
+      </div>
+      <button id="calc-glossary-btn" onclick="document.getElementById('cr-modal').style.display='flex'" style="padding:8px 10px;margin:0 0 4px 12px;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;text-align:left;font-family:inherit;transition:all .15s;display:inline-flex;align-items:center;gap:6px;align-self:flex-start">Glossary &amp; Calculations</button>
+      <div id="drop-zone" class="drop-zone">
+        <input type="file" id="file-input" accept=".csv" multiple>
+        <div class="icon"></div>
+        <strong>Drop CSV files here</strong>
+        <span>or click to browse</span><br>
+        <span style="font-size:11px;margin-top:4px;display:block">FirearmData, ArmorData, ModData, Economy &amp; LiveData CSVs<br>auto-detected by column headers</span>
+      </div>
+      <input type="file" id="folder-input" webkitdirectory multiple style="display:none">
+      <button id="load-folder-btn" class="load-folder-btn">Load Folder</button>
+      <div id="sidebar-checklist"></div>
+      <div id="sb-ue-export-log" class="sb-ue-log" style="display:none">
+        <div class="sb-ue-log-header">
+          <span class="sb-ue-log-title">UE Export Preview</span>
+          <button class="sb-tool-btn" id="sb-ue-log-toggle" style="font-size:11px;padding:2px 8px">▼</button>
+        </div>
+        <div class="sb-ue-log-summary" id="sb-ue-log-summary" style="padding:0 10px 4px;font-size:11px;color:var(--muted)"></div>
+        <div class="sb-ue-log-body" id="sb-ue-log-body"></div>
+      </div>
+      <div id="sidebar-context"></div>
+    </aside>
+    <button id="sidebar-toggle" title="Show sidebar"><span>◂ Sidebar</span></button>
+    </div>
+
+    <!-- Import Warning Modal -->
+    <div id="import-warning-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;align-items:flex-start;justify-content:center;padding-top:80px">
+      <div style="background:var(--surface);border:1px solid #f59e0b66;border-radius:10px;padding:24px 28px;max-width:540px;width:90%;max-height:65vh;overflow-y:auto;box-shadow:0 12px 40px rgba(0,0,0,.6)">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+          <span style="font-size:20px">⚠</span>
+          <h3 id="import-warning-title" style="margin:0;font-size:15px;color:#f59e0b">Import Warning</h3>
+        </div>
+        <p id="import-warning-message" style="margin:0 0 14px;font-size:13px;line-height:1.6;color:var(--text)"></p>
+        <div id="import-warning-list" style="margin-bottom:18px;display:flex;flex-direction:column;gap:4px"></div>
+        <button onclick="document.getElementById('import-warning-overlay').style.display='none'"
+          style="background:var(--accent);border:none;border-radius:var(--radius);padding:8px 22px;color:#000;font-weight:600;cursor:pointer;font-size:13px">Dismiss</button>
+      </div>
+    </div>
+
+    <main id="content">
+      <div id="empty">
+        <div class="icon"></div>
+        <h2>No data loaded</h2>
+        <p style="margin-bottom:12px">Drop one or more CSV files onto the sidebar, or use <strong>Load Folder</strong> to load all CSVs from a directory at once.<br>
+        <span style="color:var(--muted);font-size:11px">The tool auto-detects format from column headers.</span></p>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;text-align:left;max-width:680px;margin:0 auto">
+          <!-- Core Data -->
+          <div style="grid-column:1/-1;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:1px solid var(--border);padding-bottom:4px;margin-top:4px">Core Data &mdash; Item Editor</div>
+
+          <div>
+            <div style="font-size:13px;font-weight:600;color:var(--text)">Firearm Data <span style="color:var(--accent);font-size:10px;font-weight:400">(required)</span></div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px">Item Editor → Batch Tools → Export Firearm Data to CSV</div>
+            <div style="font-size:10px;color:var(--muted);opacity:.7;margin-top:1px">Firearm stats, quality tiers, firing modes, mod slots</div>
+          </div>
+
+          <div>
+            <div style="font-size:13px;font-weight:600;color:var(--text)">Armor Data</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px">Item Editor → Batch Tools → Export Armor Data to CSV</div>
+            <div style="font-size:10px;color:var(--muted);opacity:.7;margin-top:1px">Shield HP, mitigation, armor plates, quality tiers</div>
+          </div>
+
+          <div>
+            <div style="font-size:13px;font-weight:600;color:var(--text)">Mod Data</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px">Item Editor → Batch Tools → Export Mod Data to CSV</div>
+            <div style="font-size:10px;color:var(--muted);opacity:.7;margin-top:1px">Firearm mod stat modifiers (damage, recoil, dispersion, etc.)</div>
+          </div>
+
+          <div>
+            <div style="font-size:13px;font-weight:600;color:var(--text)">Falloff Curves</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px">Item Editor → Batch Tools → Export Falloff Curves to CSV</div>
+            <div style="font-size:10px;color:var(--muted);opacity:.7;margin-top:1px">Per-firearm damage multiplier vs distance curves</div>
+          </div>
+
+          <div>
+            <div style="font-size:13px;font-weight:600;color:var(--text)">Recoil Curves</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px">Item Editor → Batch Tools → Export Recoil Curves to CSV</div>
+            <div style="font-size:10px;color:var(--muted);opacity:.7;margin-top:1px">Per-shot recoil spray patterns for visual pattern analysis</div>
+          </div>
+
+          <!-- Economy -->
+          <div style="grid-column:1/-1;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:1px solid var(--border);padding-bottom:4px;margin-top:8px">Economy &mdash; Google Sheets</div>
+
+          <div>
+            <div style="font-size:13px;font-weight:600;color:var(--text)">Firearms Economy</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px">Economy spreadsheet → Firearms tab → Download as CSV</div>
+            <div style="font-size:10px;color:var(--muted);opacity:.7;margin-top:1px">Scrap values, economy tiers, craftable flags</div>
+          </div>
+
+          <div>
+            <div style="font-size:13px;font-weight:600;color:var(--text)">Equipment Economy</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px">Economy spreadsheet → Equipment tab → Download as CSV</div>
+            <div style="font-size:10px;color:var(--muted);opacity:.7;margin-top:1px">Mod &amp; shield scrap values, economy tiers</div>
+          </div>
+
+          <!-- Telemetry -->
+          <div style="grid-column:1/-1;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:1px solid var(--border);padding-bottom:4px;margin-top:8px">Live Telemetry &mdash; Analytics Dashboards</div>
+
+          <div>
+            <div style="font-size:13px;font-weight:600;color:var(--text)">PvP TTK / Hit Share</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px">Exported from analytics dashboards</div>
+            <div style="font-size:10px;color:var(--muted);opacity:.7;margin-top:1px">Overlays real match TTK &amp; firearm pick rates</div>
+          </div>
+
+          <div>
+            <div style="font-size:13px;font-weight:600;color:var(--text)">Projectile Hits / Damage / Dispersion</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px">Exported from analytics dashboards</div>
+            <div style="font-size:10px;color:var(--muted);opacity:.7;margin-top:1px">Hit-rate by range, damage per round, live dispersion data</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="view-data" style="display:none">
+        <div class="tabs" id="tabs-main">
+          <button class="tab-btn active" data-tab="sandbox" title="Edit firearm, shield, and mod stats with live DPS/TTK analysis. Changes can be saved back to UE assets.">Tuning</button>
+          <button class="tab-btn" data-tab="datatable" title="Sortable, filterable table of all loaded firearms, shields, and mods with their raw stats.">Data Table</button>
+          <button class="tab-btn" data-tab="details" title="Deep dive into a single firearm or mod — stat breakdowns, quality tier progression, mod effects, and detailed calculations.">Details</button>
+          <button class="tab-btn" data-tab="simulation" title="Configure a specific combat scenario (upgrade tier, mods, shield, accuracy, range) and see full DPS/TTK/damage analysis for one firearm.">Simulation</button>
+          <button class="tab-btn" data-tab="balance" title="Arsenal-wide balance analysis — scatter plots, heatmaps, outlier detection, rarity scaling, and health checks across all firearms.">Balance</button>
+          <button class="tab-btn" data-tab="comparison" title="Side-by-side comparison of up to 4 firearms with independent tier and mod selections. Includes stat tables, radar charts, and TTK curves.">Firearm Comparison</button>
+          <button class="tab-btn" data-tab="livedata" title="Visualize live telemetry data — PvP TTK, hit rates, damage per round, and dispersion measurements from actual matches.">Live Comparison</button>
+        </div>
+
+        <!-- TAB: DETAILS -->
+        <div class="tab-panel" id="tab-details">
+          <div class="tab-sticky-controls" id="det-sticky">
+            <!-- Row 1: Mode toggle (persistent across all views) -->
+            <div class="seg-toggle" id="det-mode-toggle">
+              <button class="seg-btn active" data-mode="weapon">Firearm</button>
+              <button class="seg-btn" data-mode="shield">Shield</button>
+              <button class="seg-btn" data-mode="mod">Mod</button>
+            </div>
+            <!-- Separator between persistent toggle and view-specific controls -->
+            <div style="border-top:1px solid var(--border);margin:8px 0"></div>
+            <!-- Row 2: Item selector + name/badges -->
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+              <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);max-width:320px" id="det-weapon-label">
+                Firearm
+                <select id="det-weapon" class="sim-input" style="font-size:12px;padding:3px 6px"></select>
+              </label>
+              <label class="sim-label" style="max-width:320px;display:none;margin:0" id="det-shield-label">
+                <select id="det-shield" class="sim-input"></select>
+              </label>
+              <label class="sim-label" style="max-width:320px;display:none;margin:0" id="det-mod-label">
+                <select id="det-mod" class="sim-input"></select>
+              </label>
+              <div id="det-sticky-info" style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;flex-wrap:wrap"></div>
+            </div>
+            <!-- Row 3: Mod selection (shown when weapon has mod slots) -->
+            <div id="det-mods-row" style="display:none;flex-wrap:wrap;gap:8px;margin-top:8px"></div>
+            <!-- Row 4: Quality tier selector (injected by JS) -->
+            <div id="det-sticky-quality"></div>
+          </div>
+          <div id="det-content"><div class="no-data">Select a firearm above to view its full stat breakdown</div></div>
+        </div>
+
+        <!-- TAB 2: COMPARISON -->
+        <div class="tab-panel" id="tab-comparison">
+          <div class="weapon-select-row" id="cmp-selectors"></div>
+          <div class="cmp-toolbar" id="cmp-toolbar">
+            <label class="cmp-toolbar-label">Shield Scenario
+              <select class="sim-input" id="cmp-shield-select"><option value="none">None</option></select>
+            </label>
+            <label class="cmp-toolbar-label" style="cursor:pointer;user-select:none">
+              <input type="checkbox" id="cmp-delta-toggle"> <span>% Difference Mode</span>
+            </label>
+          </div>
+          <div id="cmp-stat-table-wrap"></div>
+          <div id="cmp-strengths-wrap"></div>
+          <div class="chart-row" style="margin-top:20px">
+            <div class="chart-box"><h3>Radar Comparison</h3><canvas id="chart-radar"></canvas></div>
+            <div class="chart-box"><h3 id="cmp-ttk-title">TTK at Various HP Thresholds</h3><canvas id="chart-ttk-cmp"></canvas></div>
+          </div>
+          <div class="chart-full" id="cmp-hs-advantage-section" style="display:none">
+            <h3 id="cmp-hs-title">Body TTK vs Headshot TTK</h3>
+            <canvas id="chart-cmp-hs-advantage"></canvas>
+          </div>
+          <div class="chart-full" id="cmp-h2h-section" style="display:none">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+              <h3 style="margin:0">Head-to-Head: Who Wins?</h3>
+              <div class="seg-toggle" id="cmp-h2h-metric-toggle"></div>
+            </div>
+            <div id="cmp-h2h-matrix-wrap"></div>
+          </div>
+          <div class="chart-full" id="cmp-falloff-section" style="display:none">
+            <h3>Damage Falloff Curves</h3>
+            <canvas id="chart-cmp-falloff"></canvas>
+          </div>
+          <div class="chart-full">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+              <h3 style="margin:0">Upgrade Tier Progression</h3>
+              <div class="seg-toggle" id="qp-metric-toggle"></div>
+            </div>
+            <canvas id="chart-quality-prog"></canvas>
+          </div>
+        </div>
+
+        <!-- TAB 3: BALANCE -->
+        <div class="tab-panel" id="tab-balance">
+          <div class="tab-controls" id="balance-controls">
+            <div id="balance-filters"></div>
+          </div>
+          <!-- ── Balance Reference trigger ── -->
+          <button onclick="document.getElementById('bal-ref-modal').style.display='flex'" style="margin-bottom:16px;background:none;border:1px solid var(--border);border-radius:var(--radius);color:var(--muted);font:inherit;font-size:11px;padding:5px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px" onmouseover="this.style.color='var(--text)';this.style.borderColor='var(--muted)'" onmouseout="this.style.color='var(--muted)';this.style.borderColor='var(--border)'"><span>Balance Reference</span><span style="opacity:.6">›</span></button>
+
+          <!-- Health Check Panel (collapsible) -->
+          <div id="bal-health-section" class="chart-full" style="display:none">
+            <div class="health-header" id="bal-health-header" style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none">
+              <span class="health-chevron" id="bal-health-chevron" style="font-size:10px;color:var(--muted);transition:transform .15s">▶</span>
+              <h3 style="margin:0">Health Check</h3>
+              <div id="bal-health-pills" style="display:flex;gap:6px;align-items:center"></div>
+            </div>
+            <div id="bal-health-content" style="display:none;margin-top:12px"></div>
+          </div>
+
+          <!-- Configurable scatter plot -->
+          <div class="agg-controls">
+            <label>Preset <select id="bal-preset"></select></label>
+            <label>X Axis <select id="bal-x"></select></label>
+            <label>Y Axis <select id="bal-y"></select></label>
+            <label>Color by <select id="bal-color"><option value="WeaponType">Weapon Type</option><option value="FiringMode">Firing Mode</option><option value="Weapon">Individual Firearm</option></select></label>
+            <div id="bal-scatter-q" style="display:inline-flex;align-items:center;gap:6px"></div>
+            <div id="bal-scatter-shield" style="display:inline-flex;align-items:center;gap:6px"></div>
+          </div>
+          <div class="chart-full"><h3 id="bal-scatter-title" style="cursor:help" title="Plots any two metrics against each other for all filtered firearms. Use the X/Y axis dropdowns to explore correlations between stats. Color grouping highlights weapon types or firing modes.">Custom Scatter <span style="font-size:11px;opacity:.5">ℹ</span></h3><div id="bal-scatter-desc" style="display:none;font-size:11px;color:var(--muted);line-height:1.55;margin:-4px 0 12px 0;max-width:960px;padding:8px 12px;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.06);border-radius:var(--radius)"></div><canvas id="chart-bal-scatter"></canvas><div id="bal-scatter-legend"></div></div>
+
+          <!-- PvP Kill Speed Matrix -->
+          <div class="section-title" style="cursor:help" title="Heatmap showing how quickly each firearm kills a full HP target under each shield scenario. For TTK/ETTK: colors show deviation from the target TTK (Settings → PvP Target TTK) — red = kills too fast, neutral = on target, blue = kills too slow. For STK: green = fewer shots, red = more shots. Headshot mode applies the firearm's crit multiplier to HP damage only.">PvP Kill Speed Matrix <span style="font-size:11px;opacity:.5">ℹ</span></div>
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;flex-wrap:wrap">
+            <div class="seg-toggle" id="pvp-matrix-metric">
+              <button class="seg-btn active" data-m="ttk">TTK</button>
+              <button class="seg-btn" data-m="sttk">Sustained TTK</button>
+              <button class="seg-btn" data-m="stk">Shots to Kill</button>
+              <button class="seg-btn" data-m="ettk">Engagement TTK</button>
+            </div>
+            <label style="font-size:12px;color:#9A999E;display:flex;align-items:center;gap:4px;cursor:pointer;user-select:none">
+              <input type="checkbox" id="bal-headshot-toggle"> <span style="color:#F0A040">Headshots</span>
+              <span style="font-size:10px;color:#555">(crit mult to HP only, not shield)</span>
+            </label>
+            <div id="bal-pvp-q" style="display:inline-flex;align-items:center;gap:6px"></div>
+          </div>
+          <div class="heatmap-wrap" id="pvp-matrix-wrap"></div>
+
+          <!-- Headshot Advantage chart -->
+          <div class="chart-row" id="headshot-advantage-row">
+            <div class="chart-box">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h3 style="margin:0;cursor:help" title="Percentage reduction in TTK when landing headshots vs body shots, grouped by shield scenario. Calculated as (bodyTTK − headshotTTK) / bodyTTK × 100. Firearms with higher crit multipliers benefit more from headshots. Only firearms with CriticalDamageMultiplier > 1 are shown.">Headshot Advantage (% TTK Reduction) <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+                <div class="seg-toggle" id="bal-hs-sort">
+                  <button class="seg-btn active" data-s="desc">High→Low</button>
+                  <button class="seg-btn" data-s="asc">Low→High</button>
+                  <button class="seg-btn" data-s="name">By Name</button>
+                </div>
+              </div>
+              <canvas id="chart-headshot-advantage" class="tall-canvas"></canvas>
+            </div>
+            <div class="chart-box">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h3 style="margin:0;cursor:help" title="Scatter plot comparing body-shot TTK (X) vs headshot TTK (Y) at full HP. Points below the diagonal line indicate firearms where headshots meaningfully reduce TTK. The further below the line, the greater the headshot advantage.">Body vs Headshot TTK @Full HP <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+                <div id="bal-bvh-shield" style="display:inline-flex;align-items:center;gap:6px"></div>
+              </div>
+              <canvas id="chart-body-vs-headshot"></canvas>
+            </div>
+          </div>
+
+          <!-- Metric-by-Weapon bar chart + Balance Score -->
+          <div class="chart-row" id="bal-metric-row">
+            <div class="chart-box">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h3 style="margin:0;cursor:help" title="Horizontal bar chart showing the selected metric's value for every firearm, sorted by weapon type then by value. Use the dropdown to switch between any available metric (DPS, TTK, Sustained DPS, recoil, etc.).">Metric by Firearm <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+                <select id="bal-metric-select" class="sidebar-select" style="width:auto"></select>
+                <div id="bal-metric-q" style="display:inline-flex;align-items:center;gap:6px"></div>
+                <div id="bal-metric-shield" style="display:inline-flex;align-items:center;gap:6px"></div>
+                <div class="seg-toggle" id="bal-metric-sort">
+                  <button class="seg-btn active" data-s="type">By Type</button>
+                  <button class="seg-btn" data-s="desc">Value ↓</button>
+                  <button class="seg-btn" data-s="asc">Value ↑</button>
+                </div>
+              </div>
+              <canvas id="chart-metric-by-weapon" class="tall-canvas"></canvas>
+            </div>
+            <div class="chart-box">
+              <h3 style="cursor:help" title="Multi-dimensional outlier score: sqrt(dpsNorm² + sustainedTtkNorm² + sustainedDpsNorm² + shieldPenNorm²). Each metric is normalized as (value − typeMean) / typeMean within the firearm's type. Uses Sustained TTK (HP / Sustained DPS) instead of burst TTK for a more realistic picture. Higher scores indicate firearms that deviate more from their type average. Top 15 shown.">Balance Score (Outlier Detection) <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+              <canvas id="chart-bal-score" class="tall-canvas"></canvas>
+            </div>
+          </div>
+
+          <!-- Weapon Type Overview Heatmap -->
+          <div class="chart-full" id="bal-type-overview-section">
+            <div style="display:flex;align-items:center;gap:8px">
+              <h3 style="margin:0;cursor:help" title="Heatmap of average metric values per weapon type. Each cell shows the type mean for that metric, colored green (best among types) to red (worst). Arrows indicate whether higher (↑) or lower (↓) is better. Useful for identifying which weapon types excel or lag across different dimensions.">Weapon Type Overview <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+              <div id="bal-type-q" style="display:inline-flex;align-items:center;gap:6px"></div>
+            </div>
+            <div id="bal-type-heatmap" class="heatmap-wrap"></div>
+          </div>
+
+          <!-- Shield Impact + Magazine Forgiveness (shown when shields loaded) -->
+          <div class="chart-row" id="shield-analysis-row" style="display:none">
+            <div class="chart-box">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h3 style="margin:0;cursor:help" title="Shows how much each shield type increases a firearm's TTK compared to an unshielded target. Calculated as (shieldedTTK − unshieldedTTK) / unshieldedTTK × 100. Higher values mean the firearm struggles more against that shield. Firearms sorted by worst-case shield penalty.">Shield Impact (% TTK Increase) <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+                <div id="bal-shield-q" style="display:inline-flex;align-items:center;gap:6px"></div>
+                <div class="seg-toggle" id="bal-shield-sort">
+                  <button class="seg-btn active" data-s="desc">High→Low</button>
+                  <button class="seg-btn" data-s="asc">Low→High</button>
+                  <button class="seg-btn" data-s="name">By Name</button>
+                </div>
+              </div>
+              <canvas id="chart-shield-impact" class="tall-canvas"></canvas>
+            </div>
+            <div class="chart-box">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h3 style="margin:0;cursor:help" title="Scatter plot of Shots to Kill (X) vs Magazine Size (Y). The red diagonal line (forgiveness = 1.0) means every shot must land. The green line (forgiveness = 2.0) means you can miss half. Points further above the red line have more room for missed shots. Forgiveness = clipSize / shotsToKill.">Magazine Forgiveness <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+                <div id="bal-forg-shield" style="display:inline-flex;align-items:center;gap:6px"></div>
+              </div>
+              <canvas id="chart-forgiveness"></canvas>
+            </div>
+          </div>
+
+          <!-- Quality Scaling Fairness -->
+          <div class="chart-full" id="bal-upgrade-section">
+            <div style="display:flex;align-items:center;gap:8px">
+              <h3 style="margin:0;cursor:help" title="Shows each firearm's total % improvement from Tier I to max tier, sorted by scaling amount. Outliers that scale significantly more (gold) or less (red) than average are highlighted. The dashed line shows the mean scaling across all firearms.">Upgrade Tier Scaling <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+              <div class="seg-toggle" id="qf-metric-toggle">
+                <button class="seg-btn active" data-m="dps">% DPS Improvement</button>
+                <button class="seg-btn" data-m="ttk">% TTK Improvement</button>
+                <button class="seg-btn" data-m="sttk">% Sustained TTK Improvement</button>
+              </div>
+            </div>
+            <canvas id="chart-quality-fair"></canvas>
+          </div>
+
+          <!-- Rarity vs Efficacy -->
+          <div id="bal-rarity-section" class="chart-full" style="display:none">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3 style="margin:0;cursor:help" title="Scatter plot of firearm rarity (Common→Legendary) vs the selected performance metric. The dashed trend line connects per-rarity averages — ideally it rises as rarity increases. Firearms flagged in the table below deviate more than 1.5σ from their rarity band's average, indicating they may be too strong or too weak for their rarity tier.">Rarity vs Efficacy <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+              <select id="bal-rarity-metric" class="sidebar-select" style="width:auto"></select>
+              <div id="bal-rarity-q" style="display:inline-flex;align-items:center;gap:6px"></div>
+            </div>
+            <canvas id="chart-bal-rarity"></canvas>
+            <div id="bal-rarity-outliers" style="max-height:40vh;overflow:auto"></div>
+          </div>
+
+          <!-- Value Efficiency -->
+          <div id="bal-value-section" class="chart-full" style="display:none">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3 style="margin:0;cursor:help" title="Scatter plot of the selected performance metric (X) vs coin/scrap value (Y), colored by rarity. The dashed regression line shows the expected cost-to-performance trend with R² fit. Firearms far below the line are bargains (high performance for low cost); firearms far above are overpriced. The outlier table flags firearms beyond 1.5σ from the mean efficiency ratio.">Value Efficiency <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+              <select id="bal-value-metric" class="sidebar-select" style="width:auto"></select>
+              <div id="bal-value-q" style="display:inline-flex;align-items:center;gap:6px"></div>
+            </div>
+            <canvas id="chart-bal-value"></canvas>
+            <div id="bal-value-outliers" style="max-height:40vh;overflow:auto"></div>
+          </div>
+
+          <!-- Cost-Effectiveness Ranking -->
+          <div id="bal-costeff-section" class="chart-full" style="display:none">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3 style="margin:0;cursor:help" title="Ranks all firearms by their performance-per-coin ratio (higher = better bang for your buck). The metric and quality tier are configurable. Bars are colored by rarity tier. Firearms without economy data are excluded.">Cost-Effectiveness Ranking <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+              <select id="bal-costeff-metric" class="sidebar-select" style="width:auto"></select>
+              <div id="bal-costeff-q" style="display:inline-flex;align-items:center;gap:6px"></div>
+              <div class="seg-toggle" id="bal-costeff-sort">
+                <button class="seg-btn active" data-s="ratio">By Efficiency</button>
+                <button class="seg-btn" data-s="cost">By Cost</button>
+                <button class="seg-btn" data-s="perf">By Performance</button>
+              </div>
+            </div>
+            <canvas id="chart-bal-costeff" class="tall-canvas"></canvas>
+            <div id="bal-costeff-table" style="max-height:40vh;overflow:auto;margin-top:12px"></div>
+          </div>
+
+          <!-- Damage Falloff Curves (shown when falloff data loaded) -->
+          <div class="chart-full" id="bal-falloff-section" style="display:none">
+            <h3 style="cursor:help" title="Line chart of each firearm's damage multiplier vs distance, sampled from the engine's UCurveFloat falloff curves. A multiplier of 1.0 means full damage; lower values reduce per-shot damage at that range. Requires the falloff CSV export to be loaded.">Damage Falloff Curves <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+            <canvas id="chart-bal-falloff"></canvas>
+          </div>
+        </div>
+
+        <!-- TAB 4: SIMULATION -->
+        <div class="tab-panel" id="tab-simulation">
+          <div class="alert-card info" style="margin-bottom:16px">
+            <div class="alert-icon">ℹ</div>
+            <div class="alert-body">
+              <div class="alert-title">Simplified Combat Model</div>
+              <div class="alert-detail">Models combat damage output using your accuracy slider (default 25% — calibrated from live PvP data), equipped mods (recoil/spread/ADS/range), and the selected Combat Scenario. Use accuracy presets to switch between realistic and theoretical analysis. Drag in LiveData CSVs for measured comparison. Mod accuracy bonuses are estimates based on compound recoil and spread reduction factors. Distance reduces effective accuracy (Close 100%, Medium 70%, Long 40%, Extreme 20%).</div>
+            </div>
+          </div>
+          <div id="sim-setup-section" style="display:grid;grid-template-columns:1fr 1.2fr 0.8fr;gap:16px;margin-bottom:16px;align-items:stretch">
+            <!-- Left column: 3 stacked panels -->
+            <div style="display:flex;flex-direction:column;gap:16px">
+              <!-- Panel 1: Firearm + Upgrade + Mods -->
+              <div class="chart-box">
+                <h3>Firearm Selection</h3>
+                <div style="margin-top:10px;display:grid;grid-template-columns:1fr 1px 1fr;gap:16px;align-items:start;min-height:200px">
+                  <!-- Left: Firearm + Upgrade -->
+                  <div>
+                    <div style="display:flex;align-items:center;gap:8px">
+                      <div class="sim-section-label" style="margin:0">Firearm</div>
+                      <span id="sim-live-indicator" style="font-size:10px;display:none"></span>
+                    </div>
+                    <select id="sim-weapon" class="sim-input" style="width:auto;min-width:160px;max-width:100%;margin-top:4px"></select>
+                    <div style="display:flex;gap:10px;margin-top:4px">
+                      <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);cursor:pointer;user-select:none"><input type="checkbox" id="sim-sort-type" style="accent-color:var(--accent)">Group by Type</label>
+                      <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);cursor:pointer;user-select:none"><input type="checkbox" id="sim-sort-rarity" style="accent-color:var(--accent)">Group by Rarity</label>
+                    </div>
+                    <div style="margin-top:8px">
+                      <div class="sim-section-label" style="font-size:9px;margin-bottom:2px">Upgrade</div>
+                      <div class="seg-toggle" id="sim-q-seg"></div>
+                    </div>
+                  </div>
+                  <!-- Vertical separator -->
+                  <div style="background:var(--border);align-self:stretch"></div>
+                  <!-- Right: Firearm Mods -->
+                  <div id="sim-mods-panel" style="display:none">
+                    <div class="sim-section-label" style="margin:0;margin-bottom:6px">Firearm Mods</div>
+                    <div id="sim-mods-slots" style="display:flex;flex-direction:column;gap:4px"></div>
+                  </div>
+                </div>
+              </div>
+              <!-- Panel 2: Combat Scenario -->
+              <div class="chart-box" id="sim-scenario-panel">
+                <h3>Combat Scenario</h3>
+
+                <!-- Target -->
+                <div style="margin-top:10px">
+                  <div class="sim-section-label" style="font-size:9px;margin-bottom:4px">Target Shield</div>
+                  <select id="sim-shield" class="sim-input" style="width:100%"><option value="none">None</option></select>
+                </div>
+
+                <!-- Stance -->
+                <div style="margin-top:10px">
+                  <div class="sim-section-label" style="font-size:9px;margin-bottom:4px">Stance</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+                    <button class="scene-btn active" data-key="ads" data-val="false" title="Firearm fired from the hip without aiming. Uses hip-fire spread values.">Hipfire</button>
+                    <button class="scene-btn"        data-key="ads" data-val="true"  title="Firearm fired while aiming down sights. Applies ADS accuracy and recoil modifiers from equipped mods.">ADS</button>
+                    <button class="scene-btn active" data-key="moving" data-val="false" title="Player is standing still while firing. No movement accuracy penalty.">Stationary</button>
+                    <button class="scene-btn"        data-key="moving" data-val="true"  title="Player is moving while firing. Applies ~25% accuracy penalty.">Moving</button>
+                  </div>
+                </div>
+
+                <!-- Engagement -->
+                <div style="margin-top:10px">
+                  <div class="sim-section-label" style="font-size:9px;margin-bottom:4px">Engagement</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+                    <button class="scene-btn active" data-key="holster" data-val="false" title="Firearm is already drawn and ready. TTK starts from the first shot.">Armed</button>
+                    <button class="scene-btn"        data-key="holster" data-val="true"  title="Firearm starts holstered. Equip time added before first shot.">From Holster</button>
+                  </div>
+                </div>
+
+                <!-- Headshot Rate & Accuracy -->
+                <div style="margin-top:10px">
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px" title="Blends body and headshot damage per shot. 0% = pure body, 100% = pure headshot. Affects all DPS, TTK, and STK calculations.">
+                    <span class="sim-section-label" style="font-size:9px;margin:0">Headshot Rate</span>
+                    <input type="number" id="sim-hs-rate" class="sim-input" style="width:56px;font-size:11px;padding:3px 4px" value="0" min="0" max="100" step="5">
+                    <span style="font-size:10px;color:var(--muted)">%</span>
+                  </div>
+                  <div class="acc-preset-row" id="sim-hs-presets" style="margin-bottom:10px"></div>
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                    <span class="sim-section-label" style="font-size:9px;margin:0">Accuracy</span>
+                    <input type="number" id="sim-accuracy" class="sim-input" style="width:56px;font-size:11px;padding:3px 4px" value="75" min="1" max="100" step="1">
+                    <span style="font-size:10px;color:var(--muted)">%</span>
+                    <span id="sim-live-hitrate" style="font-size:10px;color:rgba(84,200,232,.8);display:none"></span>
+                  </div>
+                  <div class="acc-preset-row" id="sim-acc-presets"></div>
+                </div>
+
+                <!-- Range -->
+                <div id="sim-range-row" style="margin-top:10px">
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span class="sim-section-label" style="font-size:9px;margin:0">Range</span>
+                    <span id="sim-range-label" style="color:var(--green);font-size:10px"></span>
+                  </div>
+                  <div class="seg-toggle" id="sim-range-btns" style="margin-top:4px;width:100%">
+                    <button class="seg-btn active" data-range="close">Close<span class="range-sub">0–20 m</span></button>
+                    <button class="seg-btn" data-range="medium">Medium<span class="range-sub">20–70 m</span></button>
+                    <button class="seg-btn" data-range="long">Long<span class="range-sub">70–150 m</span></button>
+                    <button class="seg-btn" data-range="extreme">Extreme<span class="range-sub">&gt;150 m</span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <!-- Middle and right columns -->
+            <div class="chart-box" style="overflow-y:auto;display:flex;gap:16px;align-items:flex-start">
+              <div id="sim-mod-effects" style="flex:1;min-width:0"></div>
+              <div id="sim-mod-impact" style="flex:1;min-width:0;display:none;border-left:1px solid var(--border);padding-left:16px"></div>
+            </div>
+            <div class="chart-box" id="sim-prog-panel" style="overflow-y:auto"></div>
+          </div>
+          <div style="border-top:1px solid var(--border);margin:20px 0 12px;padding-top:14px">
+            <h3 style="margin:0 0 12px;font-size:14px;font-weight:600;color:var(--text)">Key Metrics</h3>
+            <div class="summary-cards" id="sim-cards"></div>
+          </div>
+          <!-- Magazine Utilization Visual -->
+          <div id="sim-mag-util" style="margin-bottom:16px"></div>
+
+          <!-- PvP Scenario Comparison (shown when shields loaded) -->
+          <div id="sim-pvp-scenarios" style="display:none;margin-bottom:16px"></div>
+
+          <!-- Live Data Comparison (shown when live CSVs loaded) -->
+          <div id="sim-live-comparison" style="display:none;margin-bottom:16px"></div>
+
+          <!-- Encounter Record (shown when encounters CSV loaded) -->
+          <div id="sim-encounter-record" style="display:none;margin-bottom:16px"></div>
+
+          <div class="section-title" style="margin-top:8px">Firearm Comparison</div>
+          <div class="tab-controls" id="sim-comparison-filters"></div>
+          <div class="chart-row" id="sim-comparison-row">
+            <div class="chart-box"><h3>Kills Per Magazine (All Firearms)</h3><canvas id="chart-mag-eff" class="tall-canvas"></canvas></div>
+            <div class="chart-box">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h3 style="margin:0">TTK Ranking (All Firearms)</h3>
+                <div class="seg-toggle" id="sim-ttk-rank-mode">
+                  <button class="seg-btn active" data-mode="ttk">TTK</button>
+                  <button class="seg-btn" data-mode="sttk">Sustained</button>
+                  <button class="seg-btn" data-mode="theo">Theoretical</button>
+                </div>
+              </div>
+              <canvas id="chart-ttk-rank" class="tall-canvas"></canvas>
+            </div>
+          </div>
+          <div class="chart-row" id="sim-lifetime-row">
+            <div class="chart-box"><h3>Firearm Lifetime (Kills before Break)</h3><canvas id="chart-lifetime" class="tall-canvas"></canvas></div>
+          </div>
+        </div>
+
+        <!-- TAB 5: DATA TABLE -->
+        <div class="tab-panel" id="tab-datatable">
+          <div class="seg-toggle" id="dt-mode-toggle" style="margin-bottom:12px">
+            <button class="seg-btn active" data-mode="weapon">Firearm</button>
+            <button class="seg-btn" data-mode="shield">Shield</button>
+            <button class="seg-btn" data-mode="mod">Mod</button>
+          </div>
+          <div id="dt-weapon-section">
+            <div class="tab-controls" id="datatable-controls">
+              <div id="datatable-filters"></div>
+            </div>
+            <div class="q-inline" id="datatable-filters-quality" style="margin-bottom:12px"></div>
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+              <div class="seg-toggle" id="dt-view-toggle">
+                <button class="seg-btn active" data-view="params">Parameters</button>
+                <button class="seg-btn" data-view="derived">Derived Metrics</button>
+              </div>
+            </div>
+            <div class="table-toolbar">
+              <input type="text" id="dt-search" placeholder="Search firearms...">
+              <button class="btn" id="dt-col-btn">Columns</button>
+              <button class="btn" id="dt-reset-order" style="display:none" title="Reset columns to default order">Reset Order</button>
+              <button class="btn" id="dt-export-btn">Export CSV</button>
+              <span class="row-count" id="dt-count"></span>
+            </div>
+          <div id="dt-col-panel" style="display:none"></div>
+          <div class="table-wrap" id="dt-table-wrap"></div>
+          </div>
+          <div id="dt-shield-section" style="display:none">
+            <div class="table-toolbar">
+              <input type="text" id="dt-shield-search" placeholder="Search shields...">
+              <button class="btn" id="dt-shield-col-btn">Columns</button>
+              <span class="row-count" id="dt-shield-count"></span>
+            </div>
+            <div id="dt-shield-col-panel" style="display:none"></div>
+            <div class="table-wrap" id="dt-shield-table-wrap"></div>
+          </div>
+          <div id="dt-mod-section" style="display:none">
+            <div class="table-toolbar">
+              <input type="text" id="dt-mod-search" placeholder="Search mods...">
+              <button class="btn" id="dt-mod-col-btn">Columns</button>
+              <span class="row-count" id="dt-mod-count"></span>
+            </div>
+            <div id="dt-mod-col-panel" style="display:none"></div>
+            <div class="table-wrap" id="dt-mod-table-wrap"></div>
+          </div>
+        </div>
+
+        <!-- TAB 7: LIVE DATA -->
+        <div class="tab-panel" id="tab-livedata">
+          <div id="ld-empty">
+            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:50vh;color:var(--muted);gap:10px;text-align:center">
+              <div style="font-size:40px"></div>
+              <h2 style="font-size:16px;color:var(--text);margin:0">No Live Data Loaded</h2>
+              <p style="font-size:13px;max-width:460px;margin:0">Drop live telemetry CSVs below, or use the <strong>Load Folder</strong> control to bulk-import a directory. When combined with firearm data, this tab compares live performance against theoretical values.</p>
+              <div id="ld-drop-zone" style="margin-top:6px;border:2px dashed var(--border);border-radius:var(--radius);padding:24px 32px;cursor:pointer;transition:border-color .15s, background .15s;text-align:center;min-width:340px;max-width:90%">
+                <div style="color:var(--text);font-size:13px;margin-bottom:4px"><strong>Drop CSV files here</strong></div>
+                <div id="ld-drop-zone-hint" style="color:var(--muted);font-size:11px">or click to browse</div>
+                <input type="file" id="ld-file-input" multiple accept=".csv" style="display:none">
+              </div>
+              <div id="ld-drop-log" style="display:none;font-size:11px;color:var(--green);text-align:left;max-width:460px"></div>
+              <div style="margin-top:16px;text-align:left;font-size:12px;line-height:2.2;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 18px">
+                <div> <code>PvP_Time_To_Kill.csv</code> — Daily median TTK time series</div>
+                <div> <code>Bullet_Hit_Player_Share_Overview.csv</code> — Per-firearm hit rates</div>
+                <div> <code>Bullet_Hits_Distribution.csv</code> — Range band distribution (KBM/Controller)</div>
+                <div> <code>Weapon_Damage_To_Players_Per_Round_Overview.csv</code> — Average damage per round</div>
+                <div> <code>Dispersion_Per_Shot_Overview.csv</code> — Effective dispersion per shot</div>
+                <div> <code>Weapon Encounters - all rounds.csv</code> — Pairwise weapon matchup win rates</div>
+              </div>
+              <p id="ld-tip-browser" style="font-size:12px;margin-top:12px;color:var(--muted)">Tip: Use the <strong>Load Folder</strong> button in the sidebar to load all CSVs from a directory at once.</p>
+              <p id="ld-tip-ue" style="display:none;font-size:12px;margin-top:12px;color:var(--muted)">Tip: Open <strong>Settings</strong> (gear icon, top-right) and use the <strong>Load Folder</strong> field to bulk-import all CSVs from a directory.</p>
+            </div>
+          </div>
+          <div id="ld-loaded" style="display:none">
+            <div id="ld-status" style="margin-bottom:16px"></div>
+            <div id="ld-summary" style="display:none;margin-bottom:16px">
+              <div class="section-title">Comparison Overview</div>
+              <div class="summary-cards" id="ld-summary-cards"></div>
+            </div>
+            <div id="ld-ttk-section" style="display:none;margin-bottom:24px">
+              <div class="section-title" style="cursor:help" title="Compares real measured PvP time-to-kill (from live telemetry) against the theoretical sustained TTK calculated from weapon stats. The Δ% shows how much slower (red) or faster (green) real kills are compared to theory — large deltas indicate accuracy loss, repositioning time, or engagement complexity that pure DPS calculations miss.">TTK Comparison — Live vs Simulated <span style="font-size:11px;opacity:.5">ℹ</span></div>
+              <div class="tab-controls" id="ld-ttk-filters"></div>
+              <div class="chart-box" id="ld-ttk-comp-box"><canvas id="chart-ld-ttk-comp"></canvas></div>
+              <div class="chart-box" style="position:relative;margin-top:16px">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+                  <h3 style="cursor:help;margin:0" title="Daily median PvP time-to-kill over time. Use the highlight dropdown to focus on a single firearm. Scroll to zoom, drag to pan. Trend changes may reflect balance patches, meta shifts, or player adaptation.">TTK Time Series <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+                  <select id="ld-ttk-highlight" style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:4px 8px;color:var(--text);font:inherit;font-size:11px"></select>
+                </div>
+                <canvas id="chart-ld-ttk-series" style="height:400px"></canvas>
+                <button id="ld-ttk-reset-zoom" class="scene-btn" style="position:absolute;top:8px;right:8px;display:none;font-size:10px;padding:3px 8px;z-index:2">Reset Zoom</button>
+                <div style="display:flex;gap:16px;align-items:center;margin-top:4px">
+                  <span style="font-size:10px;color:var(--muted)">Scroll to zoom · Drag to pan · Double-click to reset</span>
+                </div>
+              </div>
+            </div>
+            <div id="ld-hitrate-section" style="display:none;margin-bottom:24px">
+              <div class="section-title">Accuracy Analysis — Hit Rate &amp; Dispersion</div>
+              <div class="tab-controls" id="ld-hitrate-filters"></div>
+              <div class="chart-box" id="ld-hitrate-box"><canvas id="chart-ld-hitrate"></canvas></div>
+              <div class="chart-box" style="margin-top:16px"><h3 style="cursor:help" title="Scatter plot of each firearm's hit rate (bullet share) vs its base dispersion stat. Firearms below the trend suggest worse-than-expected accuracy; firearms above suggest better-than-expected. Diamond markers show the theoretical stat sheet dispersion for comparison.">Hit Rate vs Base Dispersion <span style="font-size:11px;opacity:.5">ℹ</span></h3><canvas id="chart-ld-hitrate-scatter" style="max-height:350px"></canvas></div>
+            </div>
+            <div id="ld-range-section" style="display:none;margin-bottom:24px">
+              <div class="section-title">Engagement Range Distribution</div>
+              <div class="tab-controls" id="ld-range-filters"></div>
+              <div class="chart-box" id="ld-range-box"><canvas id="chart-ld-range"></canvas></div>
+            </div>
+            <div id="ld-dmg-section" style="display:none;margin-bottom:24px">
+              <div class="section-title" style="cursor:help" title="Average damage dealt to players per round from live telemetry. Rank shift arrows show how each firearm's live damage ranking compares to its theoretical sustained DPS ranking — upward (green) means the firearm performs better in practice than on paper, downward (red) means worse. Accounts for real-world factors like accuracy, engagement opportunities, and player skill.">Damage/Round — Live vs DPS Rank <span style="font-size:11px;opacity:.5">ℹ</span></div>
+              <div class="tab-controls" id="ld-dmg-filters"></div>
+              <div class="chart-box" id="ld-dmg-box"><canvas id="chart-ld-dmg-round"></canvas></div>
+            </div>
+            <div id="ld-disp-section" style="display:none;margin-bottom:24px">
+              <div class="section-title" style="cursor:help" title="Compares the live measured dispersion-per-shot (from telemetry) against the firearm's BaseDisp stat from the data sheet. The Δ% shows how much real dispersion differs from the stat sheet value — large positive deltas may indicate additional spread sources (movement, recoil accumulation) not captured by the base stat alone.">Dispersion — Live vs Stat Sheet <span style="font-size:11px;opacity:.5">ℹ</span></div>
+              <div class="tab-controls" id="ld-disp-filters"></div>
+              <div class="chart-box" id="ld-disp-bar-box"><h3 style="cursor:help" title="Per-firearm live dispersion (solid bars) vs stat sheet BaseDisp (faded bars). The Δ% annotation shows how much live dispersion exceeds or falls below the stat sheet value.">Dispersion by Firearm <span style="font-size:11px;opacity:.5">ℹ</span></h3><canvas id="chart-ld-dispersion"></canvas></div>
+              <div class="chart-box" style="margin-top:16px"><h3 style="cursor:help" title="Scatter plot correlating live dispersion-per-shot with hit rate. Lower dispersion generally predicts higher hit rates. Outliers may indicate firearms with unique spread patterns or those that are disproportionately used at non-ideal ranges.">Dispersion vs Hit Rate <span style="font-size:11px;opacity:.5">ℹ</span></h3><canvas id="chart-ld-disp-vs-hit" style="max-height:350px"></canvas></div>
+            </div>
+            <div id="ld-encounters-section" style="display:none;margin-bottom:24px">
+              <div class="section-title">Firearm Encounters</div>
+              <div class="tab-controls" id="ld-enc-filters"></div>
+              <div class="summary-cards" id="ld-enc-summary-cards"></div>
+              <div class="chart-box" style="overflow-x:auto" id="ld-enc-heatmap-box">
+                <h3 style="cursor:help" title="Each cell shows the net kill rate advantage when the row firearm faces the column firearm. Green = the row firearm wins more often; red = it loses more often. Hover cells for encounter counts and detailed kill/death rates.">Kill Rate Advantage — Matchup Matrix <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+                <div id="ld-enc-heatmap-wrap"></div>
+              </div>
+              <div class="chart-box" style="margin-top:16px" id="ld-enc-power-box">
+                <h3 style="cursor:help" title="Firearms ranked by their overall net kill advantage (kill rate minus death rate) across all matchups. Positive values mean the firearm kills opponents more often than it dies on average; negative values mean it dies more often. Based on aggregate encounter data across all opponent firearms.">Firearm Power Ranking <span style="font-size:11px;opacity:.5">ℹ</span></h3>
+                <canvas id="chart-ld-enc-power"></canvas>
+              </div>
+            </div>
+            <div id="ld-table-section" style="display:none;margin-bottom:24px">
+              <div class="section-title">Comparison Data Table</div>
+              <div class="tab-controls" id="ld-table-filters"></div>
+              <div class="table-wrap" id="ld-table-wrap"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 8: TUNING (internally "sandbox" for historical reasons) -->
+        <div class="tab-panel active" id="tab-sandbox">
+          <div class="sb-toolbar" style="flex-direction:column;align-items:stretch;gap:6px">
+            <!-- Row 1: Overrides badge + Save to UE | Export/Import right-aligned -->
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <span class="sb-badge empty" id="sb-badge">0 overrides</span>
+              <span id="sb-save-slot"></span>
+              <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+                <button class="sb-tool-btn" id="sb-export" title="Download all tuning overrides as a JSON file to share with other team members">↓ Export Session</button>
+                <button class="sb-tool-btn" id="sb-import-btn" title="Load a previously exported JSON file to restore a shared tuning session">↑ Import Session</button>
+                <input type="file" id="sb-import-file" accept=".json" style="display:none">
+              </div>
+            </div>
+            <!-- Row 2: Reset / Undo / Redo -->
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <button class="sb-tool-btn danger" id="sb-reset-all" disabled>Reset All</button>
+              <span style="display:inline-block;width:1px;height:18px;background:var(--border);flex-shrink:0"></span>
+              <button class="sb-tool-btn" id="sb-global-undo" disabled title="Undo last change (Ctrl+Z)">↩ Undo</button>
+              <button class="sb-tool-btn" id="sb-global-redo" disabled title="Redo last undone change (Ctrl+Y / Ctrl+Shift+Z)">↪ Redo</button>
+            </div>
+          </div>
+          <div class="sb-subtabs" id="sb-subtabs">
+            <button class="sb-subtab active" data-sb="weapons">Firearms</button>
+            <button class="sb-subtab" data-sb="shields">Shields</button>
+            <button class="sb-subtab" data-sb="mods">Mods</button>
+          </div>
+          <div class="sb-controls">
+            <button class="sb-tool-btn" id="sb-new-item" style="font-weight:600;color:var(--green);border-color:rgba(0,206,124,.3)">+ New</button>
+            <label class="sb-modified-toggle">
+              <input type="checkbox" id="sb-modified-only">Show Modified Only
+            </label>
+            <label class="sb-modified-toggle">
+              <input type="checkbox" id="sb-show-dev">Show Dev/Editor Only
+            </label>
+          </div>
+          <div class="sb-type-pills" id="sb-type-pills" style="margin-bottom:4px"></div>
+          <div class="sb-type-pills" id="sb-rarity-pills" style="margin-bottom:8px"></div>
+          <div style="display:flex;gap:0;min-height:0;flex:1;overflow:hidden">
+            <div class="table-wrap" id="sb-table-wrap" style="flex:1;min-width:0"></div>
+            <div id="sb-analysis-panel"></div>
+          </div>
+        </div>
+
+        <!-- TAB: CALCULATIONS -->
+        <div class="tab-panel" id="tab-calculations">
+          <div class="calc-toolbar">
+            <label class="sim-label">Firearm <select class="sim-input" id="calc-weapon"></select></label>
+          </div>
+          <div id="calc-body"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="firearm-core.js"></script>
+<script src="firearm-state.js"></script>
+<script src="firearm-data.js"></script>
+<script src="firearm-render.js"></script>
+<script src="firearm-sandbox.js"></script>
+<!-- firearm-ui.js loaded at end of body — needs settings modal DOM to exist -->
+<!-- ue-bridge.js is injected at runtime by GetBridgeScript() in CombatTuningWebPanel.as -->
+
+<!-- ══════════════════════════════════════════════════
+     CALCULATION REFERENCE MODAL
+     ══════════════════════════════════════════════════ -->
+<div id="cr-modal" class="cr-backdrop" style="display:none" onclick="if(event.target===this)this.style.display='none'">
+  <div class="cr-dialog" onclick="event.stopPropagation()">
+
+    <div class="cr-dialog-hdr">
+      <div>
+        <h2>Calculation Reference</h2>
+        <p>Formulas used to derive every stat shown in the Simulation tab. All values are based on the weapon CSV data — no game-engine internals.</p>
+      </div>
+      <button class="cr-close" onclick="document.getElementById('cr-modal').style.display='none'" title="Close (Esc)">×</button>
+    </div>
+
+    <div class="cr-dialog-body">
+
+      <!-- Output Stats -->
+      <div class="cr-group">
+        <div class="cr-head">Output Stats</div>
+
+        <div class="cr-row">
+          <span class="cr-label">Burst DPS <span class="cr-tag">full-auto / single</span></span>
+          <code class="cr-formula">DMG × Projectiles × RPM ÷ 60</code>
+          <span class="cr-note">Damage per second during sustained fire. For auto/single: (damage × fireRate) / 60. Factors projectiles per shot and configurable headshot hit rate.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>What it measures:</strong>Raw damage output per second, assuming the player holds down the trigger and every bullet lands. This is the theoretical maximum damage rate before accuracy, range, or reload considerations.
+            <div class="cr-bd-step"><strong>Step 1 — Damage per shot:</strong>Start with the weapon's <em>BaseDamage</em> at the current quality tier. Multiply by <em>ProjectilesPerShot</em> (shotguns fire multiple pellets per trigger pull, each dealing full damage).</div>
+            <div class="cr-bd-step"><strong>Step 2 — Headshot blending:</strong>If a headshot hit rate is configured (Settings → Headshot Hit Rate), the per-shot damage is blended: <em>bodyDmg × (1 − hsRate) + bodyDmg × CritMult × hsRate</em>. At 0% headshot rate (default), this simplifies to just body damage.</div>
+            <div class="cr-bd-step"><strong>Step 3 — Shots per second:</strong> <em>RPM ÷ 60</em> converts rounds per minute to rounds per second. For a 600 RPM weapon, this is 10 shots/sec.</div>
+            <div class="cr-bd-step"><strong>Step 4 — Final DPS:</strong>Multiply damage per shot by shots per second.</div>
+            <div class="cr-bd-example"><strong>Example:</strong>SMG with 12 damage, 1 projectile, 850 RPM, 0% headshot rate → 12 × 1 × 850 ÷ 60 = <strong>170.0 DPS</strong></div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Burst DPS <span class="cr-tag">burst / bolt-action</span></span>
+          <code class="cr-formula">(DMG × Proj × BurstSize) ÷ ((BurstSize − 1) × ShotDelay + Cooldown)</code>
+          <span class="cr-note">Damage per second during sustained fire. For burst/bolt-action firearms: (damage × burstSize) / burstCycleTime. Factors projectiles per shot and configurable headshot hit rate.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Why burst weapons need a different formula:</strong>Burst and bolt-action firearms don't fire continuously. They fire a burst of shots rapidly, then wait through a cooldown before the next burst. The DPS must account for this cycle time rather than just RPM.
+            <div class="cr-bd-step"><strong>Step 1 — Burst damage:</strong> <em>BlendedDmgPerShot × BurstSize</em>. A 3-round burst weapon dealing 25 damage per shot does 75 damage per burst.</div>
+            <div class="cr-bd-step"><strong>Step 2 — Intra-burst time:</strong>The shots within a burst fire at the weapon's RPM. Time between shots = <em>60 ÷ RPM</em>. For a 3-round burst at 900 RPM: (3−1) × (60÷900) = 0.133s for the shots within one burst.</div>
+            <div class="cr-bd-step"><strong>Step 3 — Cooldown:</strong>After the last shot in a burst, the weapon waits <em>CooldownTime</em> before the next burst can fire. This is typically much longer than the intra-burst delay.</div>
+            <div class="cr-bd-step"><strong>Step 4 — Cycle time:</strong>Total time for one full burst cycle = intra-burst time + cooldown = <em>(BurstSize − 1) × (60 ÷ RPM) + CooldownTime</em>.</div>
+            <div class="cr-bd-step"><strong>Step 5 — DPS:</strong>Burst damage ÷ cycle time. The cooldown is the bottleneck — weapons with long cooldowns have lower DPS despite high intra-burst fire rates.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 3-round burst, 25 dmg, 900 RPM, 0.35s cooldown → damage = 75, cycle = 0.133 + 0.35 = 0.483s → <strong>155.3 DPS</strong></div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Dmg / Mag</span>
+          <code class="cr-formula">DMG × Projectiles × ClipSize</code>
+          <span class="cr-note">Total damage from one full magazine: damage × projectilesPerShot × clipSize.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>What it measures:</strong>The maximum total damage a weapon can deal before needing to reload. This determines kill potential per magazine and is critical for understanding how many enemies you can engage before being vulnerable during a reload.
+            <div class="cr-bd-step"><strong>Step 1 — Damage per trigger pull:</strong> <em>BlendedDmgPerShot</em> (includes headshot blending and projectile count). A shotgun firing 8 pellets at 15 damage each deals 120 per shot.</div>
+            <div class="cr-bd-step"><strong>Step 2 — Multiply by magazine capacity:</strong> <em>ClipSize</em> is the number of trigger pulls per magazine (not individual bullets for burst weapons). A shotgun with 6 shells and 8 pellets each: 120 × 6 = 720 mag damage.</div>
+            <div class="cr-bd-example"><strong>Example:</strong>Assault rifle, 18 dmg, 1 proj, 30 mag → 18 × 1 × 30 = <strong>540 Dmg/Mag</strong></div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Mag duration</span>
+          <code class="cr-formula">(ClipSize − 1) ÷ (RPM ÷ 60)</code>
+          <span class="cr-note">Time from first shot to last shot in a magazine. The first shot is instant (t=0), so only the intervals between remaining shots are counted. For burst weapons, adds cooldown between bursts.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>What it measures:</strong>How long you can fire continuously before the magazine empties. Longer mag duration means more sustained pressure, but also means more time exposed while firing.
+            <div class="cr-bd-step"><strong>Step 1 — Why "ClipSize − 1"?</strong>The first shot fires at t=0 (instant), so there are only <em>ClipSize − 1</em> intervals between consecutive shots. A 30-round mag has 29 gaps.</div>
+            <div class="cr-bd-step"><strong>Step 2 — Auto/Single fire:</strong> <em>(ClipSize − 1) ÷ (RPM ÷ 60)</em>. A 30-round mag at 600 RPM = 29 × 0.1 = 2.9 seconds.</div>
+            <div class="cr-bd-step"><strong>Step 3 — Burst weapons:</strong>For burst/bolt-action: each burst contributes <em>(BurstSize − 1) × tps</em> of internal time, and each burst-to-burst transition adds <em>CooldownTime</em>. Formula: <em>numBursts × (BurstSize − 1) × tps + (numBursts − 1) × cooldown</em>, where <em>numBursts = ⌈ClipSize ÷ BurstSize⌉</em>.</div>
+            <div class="cr-bd-step"><strong>Edge case:</strong>If fire rate is 0 (e.g. melee or broken data), mag duration returns 0 to avoid division by zero.</div>
+            <div class="cr-bd-example"><strong>Example:</strong>LMG with 75-round mag, 700 RPM → (75 − 1) ÷ (700 ÷ 60) = 74 ÷ 11.67 = <strong>6.34s</strong></div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Sustained DPS</span>
+          <code class="cr-formula">Dmg/Mag ÷ (MagDuration + EffectiveReloadTime)</code>
+          <span class="cr-note">DPS averaged over full magazine + reload cycle. <em>EffectiveReloadTime</em> handles both standard reloads and looping reloads (shell-by-shell weapons like Bettina, Burletta, Rattler).</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Why it matters:</strong>Burst DPS only measures damage during firing. Sustained DPS accounts for the reload penalty, giving a more realistic picture of damage over extended engagements. Weapons with fast reloads or large magazines have sustained DPS closer to their burst DPS.
+            <div class="cr-bd-step"><strong>Step 1 — Total damage per cycle:</strong>Use <em>Dmg/Mag</em> (the full magazine damage calculated above).</div>
+            <div class="cr-bd-step"><strong>Step 2 — Total cycle time:</strong> <em>MagDuration + EffectiveReloadTime</em>. This is one full fire-then-reload cycle.</div>
+            <div class="cr-bd-step"><strong>Effective Reload Time — standard reloads:</strong>For weapons that swap the whole magazine at once, this equals the weapon's <em>ReloadTime_s</em>.</div>
+            <div class="cr-bd-step"><strong>Effective Reload Time — looping reloads:</strong>For shell-by-shell reloaders (<em>LoopingReloads = true</em>): <em>EntryTime + ⌈ClipSize ÷ LoopAmount⌉ × LoopTime + ExitTime</em>. The Rattler reloads 2 rounds per loop, while Bettina/Burletta reload 1 per loop. This can be significantly longer than a standard reload when the mag is empty.</div>
+            <div class="cr-bd-step"><strong>Step 3 — Average it out:</strong>Total damage ÷ total cycle time gives the sustained throughput.</div>
+            <div class="cr-bd-step"><strong>Relationship to Burst DPS:</strong>Sustained DPS is always ≤ Burst DPS. The ratio <em>MagDuration ÷ (MagDuration + ReloadTime)</em> is the fraction of time you're actually dealing damage.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 540 mag damage, 3.0s mag duration, 2.1s reload → 540 ÷ (3.0 + 2.1) = <strong>105.9 Sustained DPS</strong> (vs 180 Burst DPS = 59% efficient)</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Accuracy scaling</span>
+          <code class="cr-formula">DPS × (Accuracy ÷ 100)</code>
+          <span class="cr-note">Applied to both Burst and Sustained DPS. Default 25% matches realistic PvP hit rates (~17-22M rounds/day). Use presets: Realistic (20%), Skilled (35%), Theoretical (75%), Perfect (100%).</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Why accuracy matters:</strong>Theoretical DPS assumes every bullet hits. In practice, players miss most of their shots. Accuracy scaling converts theoretical DPS into effective DPS — the actual damage you deal to the target per second of engagement.
+            <div class="cr-bd-step"><strong>How it's applied:</strong>Both Burst and Sustained DPS are multiplied by <em>Accuracy ÷ 100</em>. At 25% accuracy, a 200 DPS weapon effectively deals 50 DPS.</div>
+            <div class="cr-bd-step"><strong>Accuracy sources:</strong>The base accuracy comes from the slider setting (or preset). Mod accuracy bonuses add on top of this. Distance multipliers further reduce the effective rate. The final effective accuracy is <em>min(100, baseSlider + modBonus) × distanceMultiplier</em>.</div>
+            <div class="cr-bd-step"><strong>Impact on TTK:</strong>Accuracy also affects TTK inversely. At 25% accuracy, TTK is roughly 4× the theoretical value because you need 4× as many shot opportunities to land the required number of hits.</div>
+            <div class="cr-bd-step"><strong>Why 25% default?</strong>Live telemetry from ~17-22M rounds/day across all weapon classes shows median hit rates between 15-35%. The 25% default represents an average across weapon types and engagement scenarios.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 170 Burst DPS at 25% accuracy → 170 × 0.25 = <strong>42.5 effective DPS</strong>. Same weapon at 35% (Skilled preset) → <strong>59.5 effective DPS</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Time-to-Kill -->
+      <div class="cr-group">
+        <div class="cr-head">Time-to-Kill</div>
+
+        <div class="cr-row">
+          <span class="cr-label">Shots to kill <span class="cr-tag">body</span></span>
+          <code class="cr-formula">⌈HP ÷ (DMG × Projectiles)⌉</code>
+          <span class="cr-note">Ceiling ensures a partial-damage shot still counts as a kill shot.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Why ceiling (rounding up)?</strong>If a player has 100 HP and each shot deals 35 damage, you need 100 ÷ 35 = 2.86 shots. You can't fire 0.86 of a shot — you need 3 full shots. The ceiling function ⌈⌉ rounds up to the next whole number.
+            <div class="cr-bd-step"><strong>Step 1 — Damage per shot:</strong> <em>BaseDamage × ProjectilesPerShot</em>. For shotguns, all pellets from one trigger pull are counted together since they fire simultaneously.</div>
+            <div class="cr-bd-step"><strong>Step 2 — Divide and round up:</strong> <em>⌈HP ÷ damagePerShot⌉</em>. This gives the minimum number of trigger pulls needed to deplete HP, assuming every shot hits.</div>
+            <div class="cr-bd-step"><strong>Headshot blending:</strong>When a headshot rate is configured, the damage per shot is blended (body + headshot weighted by rate) before dividing. This gives the <em>expected</em> shots to kill given a statistical headshot ratio.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 100 HP, 18 damage, 1 projectile → ⌈100 ÷ 18⌉ = ⌈5.56⌉ = <strong>6 shots</strong></div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">TTK <span class="cr-tag">full-auto</span></span>
+          <code class="cr-formula">(ShotsToKill − 1) ÷ (RPM ÷ 60)</code>
+          <span class="cr-note">Time to kill a 100HP target from first shot to lethal shot. Assumes all shots hit (no misses). Uses blended body/headshot damage based on headshot rate setting. Does NOT factor magazine depletion — see Sustained TTK for that.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Why "shots − 1"?</strong>TTK measures the time from when the first shot deals damage to when the lethal shot deals damage. The first shot is instant (t=0), so you only wait for the intervals between the remaining shots.
+            <div class="cr-bd-step"><strong>Step 1 — Time between shots:</strong> <em>60 ÷ RPM</em> gives seconds between consecutive shots. At 600 RPM, shots are 0.1s apart.</div>
+            <div class="cr-bd-step"><strong>Step 2 — Count the gaps:</strong>If it takes 6 shots to kill, there are 5 gaps between them. TTK = 5 × 0.1s = 0.5s.</div>
+            <div class="cr-bd-step"><strong>What this assumes:</strong>Every shot lands, no magazine depletion, no movement penalty. This is the absolute best-case scenario — how fast the weapon <em>can</em> kill if the player has perfect aim.</div>
+            <div class="cr-bd-step"><strong>Burst/bolt-action variant:</strong>For burst weapons, TTK accounts for intra-burst shot delays and inter-burst cooldowns separately, and correctly handles <em>partial final bursts</em>. Let <em>fullBursts = ⌊(shots − 1) ÷ BurstSize⌋</em> and <em>shotsInLastBurst = shots − fullBursts × BurstSize</em>. TTK = <em>fullBursts × ((BurstSize − 1) × tps + cooldown) + (shotsInLastBurst − 1) × tps</em>. If the killing shot is the 2nd shot of the 2nd burst (BurstSize=3), only that intra-burst gap is counted — the kill doesn't wait for the 3rd shot of the burst.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 6 shots to kill at 600 RPM → (6−1) ÷ (600÷60) = 5 ÷ 10 = <strong>0.500s TTK</strong></div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Shots to kill <span class="cr-tag">headshot</span></span>
+          <code class="cr-formula">⌈HP ÷ (DMG × Projectiles × CritMult)⌉</code>
+          <span class="cr-note">CritMult applies to HP damage only. Shield health always takes base damage regardless of headshot mode — headshots do not bypass shield mitigation.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Critical multiplier:</strong>The <em>CriticalDamageMultiplier</em> (typically 1.5–2.0) increases damage on headshots. This formula calculates the minimum shots assuming every shot is a headshot.
+            <div class="cr-bd-step"><strong>Step 1 — Headshot damage per shot:</strong> <em>BaseDamage × ProjectilesPerShot × CritMult</em>. A weapon dealing 18 body damage with a 1.75× crit multiplier deals 31.5 per headshot.</div>
+            <div class="cr-bd-step"><strong>Step 2 — Divide HP and round up:</strong>Same ceiling logic as body shots, but with the higher per-shot damage.</div>
+            <div class="cr-bd-step"><strong>Shield interaction:</strong>Critically, headshot multipliers do NOT apply to shield damage. When firing through a shield, the shield phase always absorbs base (body) damage with mitigation. Only after the shield breaks does headshot damage apply to the remaining HP. This is why shielded headshot TTK isn't as much faster as unshielded.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 100 HP, 18 dmg, 1 proj, 1.75× crit → ⌈100 ÷ (18 × 1.75)⌉ = ⌈3.17⌉ = <strong>4 shots</strong> (vs 6 body shots)</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Sustained TTK</span>
+          <code class="cr-formula">TotalDmgToKill ÷ Sustained DPS</code>
+          <span class="cr-note">Time to kill including reload cycles if magazine empties before the kill. Shield-aware: totalDmgToKill = <em>ShieldHP ÷ (1 − Mitigation) + PlayerHP</em> when a shield is active.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>When this matters:</strong>Burst TTK assumes infinite ammo. If a weapon's magazine empties before the kill, the player must reload — adding significant dead time. Sustained TTK captures this.
+            <div class="cr-bd-step"><strong>Total damage to kill:</strong> <em>ShieldHP ÷ (1 − Mitigation) + PlayerHP</em>. For an unshielded target, this simplifies to just <em>PlayerHP</em>. The shield term accounts for the damage inflation caused by mitigation — a 50% mitigation shield absorbing 100 HP requires 200 damage dealt.</div>
+            <div class="cr-bd-step"><strong>Calculation:</strong> <em>TotalDmgToKill ÷ SustainedDPS</em>. Since Sustained DPS already factors in reload time, this gives a time estimate that accounts for reload cycles.</div>
+            <div class="cr-bd-step"><strong>When it diverges from Burst TTK:</strong>For weapons where <em>Dmg/Mag &gt; TotalDmgToKill</em>, the kill happens within one magazine and Sustained TTK equals Burst TTK. The difference only appears when the weapon must reload mid-fight — common for small-magazine weapons like revolvers, bolt-actions, and shotguns.</div>
+            <div class="cr-bd-step"><strong>Limitation:</strong>This is an average-case estimate. The actual reload timing depends on exactly when the magazine runs out relative to the kill threshold. A weapon that's 1 bullet short wastes an entire reload cycle, which this formula smooths over. For exact shielded TTK, see the shot-by-shot simulation below.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 100 HP, Sustained DPS = 105.9 → 100 ÷ 105.9 = <strong>0.944s</strong> (vs 0.500s burst TTK — reload adds 89% more time)</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">From Holster TTK</span>
+          <code class="cr-formula">EquipTime + TTK</code>
+          <span class="cr-note">Equip time is prepended as a dead period before the first shot. Mods with <em>EquipTime_Mult</em> reduce this. Tier upgrades do not directly affect equip time.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>What it captures:</strong>In real combat, you often need to draw your weapon before engaging. "From Holster TTK" adds the equip animation time on top of the burst TTK, representing the total engagement time from the moment you decide to shoot.
+            <div class="cr-bd-step"><strong>Step 1 — Equip time:</strong>Read from the weapon's <em>EquipTime_s</em> property. This is a fixed animation duration that must complete before the first shot can fire.</div>
+            <div class="cr-bd-step"><strong>Step 2 — Add to TTK:</strong>Simply <em>EquipTime + BurstTTK</em>. The equip time acts as a flat penalty that affects slow and fast weapons equally in absolute terms, but proportionally hurts fast-TTK weapons more.</div>
+            <div class="cr-bd-step"><strong>Mod interaction:</strong>Mods with <em>EquipTime_Mult &lt; 1</em> reduce equip time, shortening the holster penalty. Quality tier upgrades do NOT affect equip time — it stays constant across tiers.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 0.65s equip time + 0.500s TTK = <strong>1.150s from holster</strong>. The equip time adds 130% to this weapon's effective kill time.</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Theoretical TTK <span class="cr-tag">estimate</span></span>
+          <code class="cr-formula">Firing time for ⌈STK ÷ Accuracy⌉ shots + reload gaps</code>
+          <span class="cr-note">The most realistic single-number kill time estimate. Simulates firing <em>effShots = ⌈STK ÷ Accuracy⌉</em> shots at the weapon's actual rhythm, inserting reload cycles whenever a magazine empties. Accounts for burst mechanics, looping reloads, and accuracy-driven shot inflation.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>What it estimates:</strong>The full TTK pipeline with all measurable factors simulated. Unlike a simple "TTK ÷ accuracy" division, this correctly handles the case where missed shots cause additional magazines to be fired.
+            <div class="cr-bd-step"><strong>Step 1 — Effective shots needed:</strong> <em>effShots = ⌈ShotsToKill ÷ Accuracy⌉</em>. If it takes 6 hits to kill and accuracy is 40%, you need to fire ⌈6 ÷ 0.40⌉ = 15 shots to expect 6 hits.</div>
+            <div class="cr-bd-step"><strong>Step 2 — Fits in one magazine?</strong>If <em>effShots ≤ ClipSize</em>, no reload is needed. Compute firing time for effShots using the burst-aware formula (same as Mechanical TTK).</div>
+            <div class="cr-bd-step"><strong>Step 3 — Multi-magazine case:</strong>If <em>effShots &gt; ClipSize</em>, the simulation fires a full magazine, reloads, fires another full magazine, reloads, etc. until the final partial magazine. Total time = <em>(fullMags × magDuration) + (fullMags × EffectiveReloadTime) + (finalPartialMag firing time)</em>. The <em>EffectiveReloadTime</em> accounts for looping reloads.</div>
+            <div class="cr-bd-step"><strong>Accuracy model:</strong>Each weapon's recoil (H + V averaged) and dispersion (BaseDisp × 0.25 + DispGain × 0.45 + DispMax × 0.30) are normalized against the arsenal median, combined via geometric mean, then converted to a 0-1 hit rate. A median weapon gets ~50%. When ADS is active, zoom scale multipliers tighten the cone and are normalized against ADS medians.</div>
+            <div class="cr-bd-step"><strong>Shield-aware:</strong>The Shots to Kill input already accounts for active shield selection — shield break + HP kill shots are counted together.</div>
+            <div class="cr-bd-step"><strong>What it includes:</strong>Mechanical damage output, magazine capacity, reload time (including looping reloads), base recoil and dispersion, equipped mod effects on recoil/dispersion, ADS adjustments, and shield interaction via STK.</div>
+            <div class="cr-bd-step"><strong>What it does NOT include:</strong>Player skill, movement penalty, distance, or headshot blending. Distance is handled by the Range Band selector; headshot rate is a separate input.</div>
+            <div class="cr-bd-example"><strong>Example:</strong>Weapon with STK=6, ClipSize=30, Accuracy=40% → effShots = ⌈6 ÷ 0.40⌉ = 15. Since 15 ≤ 30, fits in one magazine. At 600 RPM: 14 × 0.1 = <strong>1.400s Theoretical TTK</strong>. Compare: same weapon with ClipSize=10 → 15 > 10, requires 1 full mag + 5 shots. Time = 9 × 0.1 + reload + 4 × 0.1 = 0.9 + 2.0 + 0.4 = <strong>3.300s</strong>.</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Headshot DPS</span>
+          <code class="cr-formula">Burst DPS × CritMult</code>
+          <span class="cr-note">DPS assuming every shot is a headshot (100% headshot rate × crit multiplier). Uses the same firing-mode-aware base formula as Burst DPS — for burst/bolt-action, this respects burst cycle timing.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>What it measures:</strong>The theoretical maximum DPS if every single bullet hits the head. This is the upper bound of damage output — no real player achieves this, but it shows how much a weapon benefits from headshot skill.
+            <div class="cr-bd-step"><strong>Auto/Single fire:</strong> <em>BaseDamage × ProjectilesPerShot × CritMult × RPM ÷ 60</em>. Same as Burst DPS but with the crit multiplier applied.</div>
+            <div class="cr-bd-step"><strong>Burst/Bolt-action:</strong> <em>(BaseDamage × Projectiles × CritMult × BurstSize) ÷ burstCycleTime</em>, where <em>burstCycleTime = (BurstSize − 1) × (60 ÷ RPM) + CooldownTime</em>. Uses the same cycle-time model as Burst DPS.</div>
+            <div class="cr-bd-step"><strong>Relationship to Burst DPS:</strong>Headshot DPS = Burst DPS × CritMult. A weapon with 1.75× crit has 75% higher headshot DPS than burst DPS. Weapons with high crit multipliers disproportionately reward accurate players.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 18 dmg, 1 proj, 1.75× crit, 600 RPM → 18 × 1 × 1.75 × 600 ÷ 60 = <strong>315.0 Headshot DPS</strong> (vs 180 Burst DPS)</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Burst Damage</span>
+          <code class="cr-formula">BurstSize × DMG × Projectiles</code>
+          <span class="cr-note">Damage from a single burst (burst weapons) or single shot (auto/single). burstSize × damage × projectilesPerShot.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>What it measures:</strong>The total damage dealt in a single trigger pull or burst cycle. For full-auto/single-fire weapons, BurstSize is 1, so this equals per-shot damage. For burst weapons, it's the total damage across all shots in the burst.
+            <div class="cr-bd-step"><strong>Calculation:</strong> <em>BurstSize × BlendedDmgPerShot</em>. The blended damage includes headshot weighting if configured.</div>
+            <div class="cr-bd-step"><strong>Why it matters:</strong>Burst damage determines how much health you strip per engagement opportunity. A weapon dealing 90 burst damage against a 100 HP target leaves 10 HP — the target survives one burst but dies to two. This "overkill" analysis is key for burst and bolt-action weapon balancing.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 3-round burst, 25 dmg, 1 proj → 3 × 25 × 1 = <strong>75 burst damage</strong></div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Shielded TTK</span>
+          <code class="cr-formula">Shot-by-shot simulation (shield phase + HP phase)</code>
+          <span class="cr-note">Time to kill through shield + HP. Uses shot-by-shot simulation: shield phase applies body damage with mitigation, HP phase applies blended damage. Shield has NO damage spillover — excess damage is lost when shield breaks. Crit damage does NOT apply to shields.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Why a simulation instead of a formula?</strong>The "no spillover" rule makes a closed-form formula impossible. When the final shot breaks the shield, any excess damage is lost — it does NOT carry over to HP. This means the exact number of shots to break the shield matters, not just the total damage.
+            <div class="cr-bd-step"><strong>Phase 1 — Shield phase:</strong>Each shot deals <em>BaseDamage × ProjectilesPerShot × (1 − Mitigation)</em> to the shield. Headshot multipliers do NOT apply — shields always take base body damage with damage mitigation applied. Shots continue until shield HP reaches 0.</div>
+            <div class="cr-bd-step"><strong>No spillover:</strong>When a shot reduces shield HP below 0, the excess damage is discarded. The shield breaking on the same shot that would have dealt 50 HP damage means 0 HP damage from that shot — the next shot starts fresh against HP.</div>
+            <div class="cr-bd-step"><strong>Phase 2 — HP phase:</strong>Once the shield is depleted, remaining shots deal blended damage (body + headshot weighted) directly to HP. The phase transition happens cleanly at the shot boundary.</div>
+            <div class="cr-bd-step"><strong>Timing calculation:</strong>For full-auto, each shot after the first adds <em>60 ÷ RPM</em> seconds. For burst weapons, intra-burst shots add the shot delay, and burst boundaries add the cooldown time.</div>
+            <div class="cr-bd-step"><strong>Safety guard:</strong>The simulation caps at 10,000 shots to prevent infinite loops (e.g., if mitigation ≥ 100% makes the shield immune).</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 100 HP + 150 shield (30% mitigation), weapon deals 18 dmg/shot at 600 RPM. Shield phase: each shot does 18 × 0.7 = 12.6 to shield. ⌈150 ÷ 12.6⌉ = 12 shots to break shield (last shot wastes 1.2 dmg). HP phase: 18 dmg/shot, ⌈100 ÷ 18⌉ = 6 more shots. Total: 18 shots, TTK = <strong>17 × 0.1s = 1.700s</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Accuracy Model -->
+      <div class="cr-group">
+        <div class="cr-head">Accuracy Model <span class="cr-tag" style="color:#f0a040;background:rgba(240,160,64,.12)">estimate</span></div>
+
+        <div class="cr-row">
+          <span class="cr-label">Recoil factor</span>
+          <code class="cr-formula">avg( H-Recoil modded mult,  V-Recoil modded mult )</code>
+          <span class="cr-note">Average of horizontal and vertical recoil multipliers after all mods. A factor &lt; 1 means reduced recoil — i.e. shots land closer together.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>How recoil multipliers combine:</strong>Each mod has separate horizontal and vertical recoil multipliers. These multiply together across all equipped mods, then the H and V results are averaged to produce a single recoil dimension.
+            <div class="cr-bd-step"><strong>Step 1 — Per-axis accumulation:</strong>For each mod, multiply <em>HorizRecoil_AddMult × HorizRecoil_Mult</em> into the running horizontal product, and <em>VertRecoil_AddMult × VertRecoil_Mult</em> into the vertical product. Identity values (1.0) have no effect.</div>
+            <div class="cr-bd-step"><strong>Step 2 — Average:</strong> <em>(hRecoil + vRecoil) ÷ 2</em>. This treats horizontal and vertical recoil as equally important to accuracy. In practice, vertical recoil is more compensable by player input (pull down), but horizontal is harder to predict.</div>
+            <div class="cr-bd-step"><strong>Interpretation:</strong>A factor of 0.8 means 80% of original recoil — a 20% reduction. Below 1.0 improves accuracy, above 1.0 worsens it.</div>
+            <div class="cr-bd-example"><strong>Example:</strong>Mod A: HRecoil ×0.85, VRecoil ×0.90. Mod B: HRecoil ×0.95, VRecoil ×0.80. Combined H = 0.85 × 0.95 = 0.808, V = 0.90 × 0.80 = 0.720. Recoil factor = <strong>(0.808 + 0.720) ÷ 2 = 0.764</strong></div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Spread factor</span>
+          <code class="cr-formula">BaseDisp × 0.25 + DeltaGain × 0.45 + DeltaMax × 0.30</code>
+          <span class="cr-note"><em>DeltaGain</em> is weighted highest (0.45) because it controls how fast the cone widens per shot — the dominant accuracy cost at sustained full-auto. <em>BaseDisp</em> is first-shot accuracy; <em>DeltaMax</em> is the worst-case cone size.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>The three components of spread:</strong>The weapon's dispersion cone has three independent characteristics, each weighted by their impact on practical accuracy.
+            <div class="cr-bd-step"><strong>BaseDispersion (weight 0.25):</strong>The cone size on the very first shot. This affects initial accuracy — important for single taps and first-shot-matters situations. A mod that reduces BaseDisp makes the first shot tighter but doesn't help sustained fire much.</div>
+            <div class="cr-bd-step"><strong>DeltaGain (weight 0.45):</strong>How much the cone widens per shot fired. This is the dominant factor during sustained fire — a weapon with high DeltaGain quickly becomes inaccurate after a few shots. Given the highest weight because most combat involves multiple consecutive shots.</div>
+            <div class="cr-bd-step"><strong>DeltaMax (weight 0.30):</strong>The maximum cone size cap. Once the cone reaches DeltaMax, additional shots don't make it worse. A lower DeltaMax means the weapon's "worst-case" accuracy is still reasonable.</div>
+            <div class="cr-bd-step"><strong>Combining:</strong>These are combined as a weighted sum of their respective multipliers (after mods). Each component starts at 1.0 (identity) and mods multiply it down (better) or up (worse).</div>
+            <div class="cr-bd-example"><strong>Example:</strong>Mods reduce BaseDisp to ×0.90, DeltaGain to ×0.75, DeltaMax to ×0.85. Spread factor = 0.90 × 0.25 + 0.75 × 0.45 + 0.85 × 0.30 = 0.225 + 0.338 + 0.255 = <strong>0.817</strong></div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Combined factor</span>
+          <code class="cr-formula">√( RecoilFactor × SpreadFactor )</code>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Why geometric mean?</strong>The geometric mean (square root of the product) is used instead of a simple average because it better represents how recoil and spread interact. If one dimension is perfect (1.0) and the other is terrible (2.0), the geometric mean (1.41) is less forgiving than the arithmetic mean (1.5). It also ensures that improving either dimension always helps, but you need both to be good for a strong overall accuracy bonus.
+            <div class="cr-bd-step"><strong>Calculation:</strong> <em>√(RecoilFactor × SpreadFactor)</em>. Both factors start at 1.0 (no mods). Values below 1.0 mean the mods improved accuracy; above 1.0 means they worsened it.</div>
+            <div class="cr-bd-step"><strong>Edge case:</strong>If the combined factor is 0 or negative (impossible in practice, but guarded), the accuracy bonus returns 0 to avoid division by zero.</div>
+            <div class="cr-bd-example"><strong>Example:</strong>Recoil factor = 0.764, Spread factor = 0.817 → √(0.764 × 0.817) = √0.624 = <strong>0.790 combined</strong></div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Mod accuracy bonus</span>
+          <code class="cr-formula">( 1 ÷ Combined − 1 ) × 100 %</code>
+          <span class="cr-note">Added on top of your Accuracy slider. A combined factor of 0.8 yields a +25 pp bonus. This is an estimate — real hit-chance depends on cone-fire RNG and player behaviour.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Converting the combined factor to a percentage bonus:</strong>The combined factor represents how much the cone size changed. To convert this into a bonus that makes intuitive sense on the accuracy slider, we use the reciprocal relationship.
+            <div class="cr-bd-step"><strong>Intuition:</strong>If mods reduce the cone to 80% of its original size (combined = 0.8), you're hitting a 25% larger effective target, which is a +25 percentage point bonus to hit rate.</div>
+            <div class="cr-bd-step"><strong>Formula:</strong> <em>(1 ÷ combined − 1) × 100</em>. For combined = 0.8: (1 ÷ 0.8 − 1) × 100 = (1.25 − 1) × 100 = +25%. For combined = 1.2 (worse accuracy): (1 ÷ 1.2 − 1) × 100 = −16.7%.</div>
+            <div class="cr-bd-step"><strong>How it's applied:</strong>This bonus is added to the accuracy slider value. If the slider is at 25% and mods give +10%, effective accuracy becomes 35%. The result is clamped to [0, 100].</div>
+            <div class="cr-bd-step"><strong>Disclaimer:</strong>This is a model estimate. Real hit rates depend on cone-fire RNG, player recoil compensation, target movement, and engagement distance. The bonus captures the mechanical advantage from mods but not player skill.</div>
+            <div class="cr-bd-example"><strong>Example:</strong>Combined factor = 0.790 → (1 ÷ 0.790 − 1) × 100 = <strong>+26.6% accuracy bonus</strong>. With a 25% base slider, effective accuracy = 51.6%.</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">ADS modifier</span>
+          <code class="cr-formula">ADS mods apply; Hipfire mods do not</code>
+          <span class="cr-note">Switching the scenario to <em>ADS</em> enables the ADS recoil/spread paths on mods (ZoomRecoilGain, ZoomSpeed, etc.). Hipfire ignores those paths.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>ADS vs Hipfire mod paths:</strong>Some mod properties only take effect when aiming down sights (ADS). The simulation scenarios control which path is active.
+            <div class="cr-bd-step"><strong>ADS-specific mod fields:</strong> <em>ZoomRecoilGain_AddMult</em>, <em>ZoomRecoilGain_Mult</em>, <em>ZoomDispScale_AddMult</em>, <em>ZoomDispScale_Mult</em>. These multiply into the recoil and spread factors only when the ADS scenario is selected.</div>
+            <div class="cr-bd-step"><strong>Hipfire behavior:</strong>When the scenario is set to Hipfire, ADS-specific fields are ignored entirely. The accuracy model uses only the base recoil/spread multipliers.</div>
+            <div class="cr-bd-step"><strong>Impact:</strong>ADS typically provides tighter accuracy because zoom-related mods often reduce dispersion. A weapon that feels inaccurate from the hip may be very accurate when ADS, and this toggle lets you model both scenarios.</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Moving penalty</span>
+          <code class="cr-formula">Effective accuracy − 25 pp</code>
+          <span class="cr-note">A flat 25 percentage-point penalty is applied when the <em>Moving</em> scenario is active. Spread-reducing mods partially offset this since they improve the combined factor before the penalty is applied.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Why a flat penalty?</strong>Movement in-game causes significant accuracy degradation that affects all weapons. Rather than modeling the complex per-weapon movement accuracy profiles, a flat 25 percentage-point deduction provides a reasonable approximation.
+            <div class="cr-bd-step"><strong>How it's applied:</strong>After computing the effective accuracy (slider + mod bonus), subtract 25 percentage points. If effective accuracy is 40%, moving accuracy is 15%. If it would go negative, it's clamped to 0.</div>
+            <div class="cr-bd-step"><strong>Mod interaction:</strong>Accuracy-improving mods help offset the penalty indirectly. A mod that gives +10% accuracy bonus effectively reduces the penalty's impact from 25pp to 15pp net loss compared to the base slider.</div>
+            <div class="cr-bd-step"><strong>Practical impact:</strong>At 25% base accuracy, moving drops you to 0% — you can't hit anything. This models the real-world design intent: stop moving to shoot accurately. Mods that boost accuracy become much more valuable in mobile playstyles.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 25% base + 26.6% mod bonus = 51.6% standing → 51.6% − 25% = <strong>26.6% moving accuracy</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mod Stacking -->
+      <div class="cr-group">
+        <div class="cr-head">Mod Stacking</div>
+
+        <div class="cr-row">
+          <span class="cr-label">All numeric stats</span>
+          <code class="cr-formula">( Base + Σ Add ) × ( 1 + Σ AddMult ) × Π Mult</code>
+          <span class="cr-note"><strong style="color:var(--text)">Add</strong> values from multiple mods sum together. <strong style="color:var(--text)">AddMult</strong> values also sum (each mod contributes its fraction independently). <strong style="color:var(--text)">Mult</strong> values multiply together — two ×0.9 Mult mods combine to ×0.81, giving diminishing returns.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>The three modifier types and how they combine:</strong>Every moddable stat uses the same three-stage pipeline. Understanding this is key to predicting how mods stack.
+            <div class="cr-bd-step"><strong>Stage 1 — Add (flat bonuses):</strong>All <em>Add</em> values from equipped mods are summed together, then added to the base stat. Example: Base Damage = 20, Mod A adds +3, Mod B adds +5 → 20 + 3 + 5 = 28. Add bonuses are linear — the second mod is just as valuable as the first.</div>
+            <div class="cr-bd-step"><strong>Stage 2 — AddMult (percentage bonuses):</strong>All <em>AddMult</em> values are summed together, then applied as a single multiplier of <em>(1 + sum)</em>. Example: Mod A gives +0.10 AddMult, Mod B gives +0.15 AddMult → (1 + 0.10 + 0.15) = ×1.25. AddMult bonuses are also linear — two +10% mods give +20%, not compounding.</div>
+            <div class="cr-bd-step"><strong>Stage 3 — Mult (multiplicative scaling):</strong>All <em>Mult</em> values are multiplied together. Example: Mod A ×0.90, Mod B ×0.90 → 0.90 × 0.90 = ×0.81. Mult bonuses have diminishing returns — each subsequent multiplier has less absolute impact. Two ×0.9 mods give 19% reduction, not 20%.</div>
+            <div class="cr-bd-step"><strong>Order of operations:</strong>Add → AddMult → Mult. This means flat bonuses benefit from subsequent multipliers, and percentage bonuses benefit from the Mult stage. A +5 Add bonus with a ×1.25 AddMult and ×0.9 Mult on a base of 20 = (20 + 5) × 1.25 × 0.9 = 28.125.</div>
+            <div class="cr-bd-example"><strong>Example:</strong>Base Damage = 40. Mod A: +5 Add, +0.10 AddMult. Mod B: +0 Add, +0.08 AddMult, ×0.95 Mult. Final = (40 + 5) × (1 + 0.10 + 0.08) × 0.95 = 45 × 1.18 × 0.95 = <strong>50.445</strong></div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Magazine size (special case)</span>
+          <code class="cr-formula">round( ( Base + Σ Add ) × ( 1 + Σ AddMult ) × Π Mult )</code>
+          <span class="cr-note">Magazine size is rounded to the nearest whole number after all multipliers are applied. A fractional result will round up or down, so two mods that each add 0.5 bullets may or may not combine to +1.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Why rounding matters:</strong>Magazine size must be a whole number (you can't load half a bullet). After applying the standard Add → AddMult → Mult pipeline, the result is rounded to the nearest integer. This creates threshold effects.
+            <div class="cr-bd-step"><strong>Threshold effects:</strong>A base magazine of 30 with a ×1.10 AddMult gives 33.0 — clean. But a base of 7 with ×1.10 gives 7.7, which rounds to 8. A slightly different mod giving ×1.05 would give 7.35, which rounds to 7 — the mod had no visible effect on this weapon.</div>
+            <div class="cr-bd-step"><strong>Stacking uncertainty:</strong>Two mods each adding +0.5 bullets give +1.0 total (Add sums), which is clean. But if one Add mod gives +0.3 on a base of 30 and another gives +0.3, the total is 30.6 — still rounds to 31, same as a single +0.5 mod. The value of the second mod depends on the base and the first mod's contribution.</div>
+            <div class="cr-bd-example"><strong>Example:</strong>Base mag = 6 (revolver). Mod A: +2 Add. Result = round(8) = <strong>8 rounds</strong>. Mod B additionally: ×1.15 AddMult. Result = round(8 × 1.15) = round(9.2) = <strong>9 rounds</strong>.</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Upgrade tiers</span>
+          <code class="cr-formula">Mod formula applied on top of tier base values</code>
+          <span class="cr-note">Each upgrade tier sets its own base Damage, ClipSize, and ReloadTime. The mod stacking formula then runs on those tier values — so a ×1.1 Damage mod is more valuable at higher tiers where the base damage is already higher.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Tier → Mod pipeline:</strong>Quality tiers and mods are NOT independent multipliers. Instead, tiers set a new base value, and mods then operate on that tier's base.
+            <div class="cr-bd-step"><strong>How tiers work:</strong>Each weapon has an array of quality tiers (Tier I through Tier IV typically). Each tier specifies absolute values for Damage, ClipSize, ReloadTime, and other stats. Tier III might have BaseDamage = 22 while Tier I has BaseDamage = 18.</div>
+            <div class="cr-bd-step"><strong>Mod interaction:</strong>Mods apply their Add/AddMult/Mult pipeline on top of the tier's base value. A +10% AddMult Damage mod on Tier I (18 base) gives +1.8 damage, but on Tier III (22 base) gives +2.2 damage. The same mod is more valuable at higher tiers.</div>
+            <div class="cr-bd-step"><strong>Implication for balance:</strong>Multiplicative mods (AddMult, Mult) scale with tier power, so the gap between modded and unmodded weapons grows at higher tiers. Flat Add bonuses maintain constant absolute value across tiers but become proportionally less impactful.</div>
+            <div class="cr-bd-example"><strong>Example:</strong>Tier I Damage = 18, Tier III = 22. Mod: +0.10 AddMult. Tier I modded = 18 × 1.10 = <strong>19.8</strong>. Tier III modded = 22 × 1.10 = <strong>24.2</strong>. The mod's absolute benefit grew from +1.8 to +2.2.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Distance / Range -->
+      <div class="cr-group">
+        <div class="cr-head">Distance / Range</div>
+
+        <div class="cr-row">
+          <span class="cr-label">Distance accuracy model</span>
+          <code class="cr-formula">effectiveHitRate = baseAccuracy × distanceMultiplier</code>
+          <span class="cr-note">Distance reduces effective accuracy (hit rate) rather than per-bullet damage. The distance multiplier compounds with the user's accuracy slider and any mod bonuses. This naturally scales DPS down and TTK up at longer ranges.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Design choice — accuracy reduction vs damage falloff:</strong>Many games use damage falloff curves (bullets deal less damage at range). This tool models range as an accuracy penalty instead, because at longer distances the primary effect is that shots miss more often — the bullet itself doesn't get weaker.
+            <div class="cr-bd-step"><strong>How it works:</strong>The effective accuracy = <em>min(100, sliderAccuracy + modBonus) × distanceMultiplier</em>. At Medium range (×0.70), a 30% base accuracy becomes 21%. This reduces effective DPS and increases effective TTK proportionally.</div>
+            <div class="cr-bd-step"><strong>Interaction with damage falloff:</strong>The tool does separately model per-weapon damage falloff curves (from the Falloff CSV). These apply as damage multipliers, NOT accuracy multipliers. So at long range you may have both reduced accuracy (fewer hits) AND reduced damage per hit (from the falloff curve). They compound multiplicatively.</div>
+            <div class="cr-bd-step"><strong>Why this matters:</strong>A weapon with high base accuracy (sniper) loses less from the distance multiplier than a weapon with low base accuracy (SMG). At Extreme range, a 40% accuracy sniper still has 8% effective hit rate, while a 20% accuracy SMG has only 4%.</div>
+            <div class="cr-bd-example"><strong>Example:</strong> 25% accuracy, Medium range (×0.70) → 25% × 0.70 = <strong>17.5% effective hit rate</strong>. DPS scales by the same factor: 170 DPS × 0.175 = 29.8 effective DPS.</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Distance bands</span>
+          <code class="cr-formula">Close ×100% · Medium ×70% · Long ×40% · Extreme ×20%</code>
+          <span class="cr-note"><strong>Close (0–20 m)</strong>: Full accuracy, no penalty. <strong>Medium (20–70 m)</strong>: 70% of base accuracy — moderate reduction. <strong>Long (70–150 m)</strong>: 40% of base accuracy — significant reduction. <strong>Extreme (&gt;150 m)</strong>: 20% of base accuracy — severe reduction. Example: 25% base × 70% medium = 17.5% effective hit rate.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Band definitions and rationale:</strong>Each band represents a typical engagement distance range, with a multiplier reflecting how much harder it is to land shots at that distance.
+            <ol>
+              <li><strong>Close (0–20 m) — ×100%:</strong>CQB range. Targets are large in the crosshair, movement is less impactful. No accuracy penalty. This is the baseline all other bands are measured against.</li>
+              <li><strong>Medium (20–70 m) — ×70%:</strong>Standard combat range for most firefights. Targets are smaller, requiring more precise aim. A 30% reduction means roughly 1 in 3 additional shots miss compared to close range.</li>
+              <li><strong>Long (70–150 m) — ×40%:</strong>Extended range. Only weapons with good base accuracy (marksman rifles, snipers) are effective here. The 60% penalty means most bullets miss — DPS and TTK are heavily degraded for spray-and-pray weapons.</li>
+              <li><strong>Extreme (&gt;150 m) — ×20%:</strong>Maximum engagement range. An 80% penalty makes sustained damage nearly impossible for most weapons. Only dedicated long-range weapons with very high accuracy remain viable.</li>
+            </ol>
+            <div class="cr-bd-step"><strong>How bands affect weapon classes:</strong>SMGs and shotguns are devastating at Close but lose 80%+ effectiveness at Long/Extreme. Snipers and marksman rifles retain more effectiveness because their higher base accuracy and single-shot damage model cares less about sustained hit rate.</div>
+            <div class="cr-bd-example"><strong>Example comparison at Long range:</strong>SMG (170 DPS, 25% acc) → 170 × 0.25 × 0.40 = <strong>17.0 eDPS</strong>. Marksman (90 DPS, 40% acc) → 90 × 0.40 × 0.40 = <strong>14.4 eDPS</strong>. Despite half the raw DPS, the marksman is competitive due to better base accuracy. At Extreme the marksman pulls ahead.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Weapon Life -->
+      <div class="cr-group">
+        <div class="cr-head">Weapon Life</div>
+
+        <div class="cr-row">
+          <span class="cr-label">Total shots before destruction</span>
+          <code class="cr-formula">1 ÷ BurnRate</code>
+          <span class="cr-note">BurnRate is the fraction of weapon durability consumed per shot fired. A BurnRate of 0.01 = 100 shots; 0.005 = 200 shots. Mods with <em>BurnRate_Mult &lt; 1</em> extend weapon life; those with <em>BurnRate_Mult &gt; 1</em> shorten it.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Durability system:</strong>Each weapon has a durability bar that starts at 100% and decreases with each shot fired. When it reaches 0%, the weapon is destroyed and removed from the player's inventory.
+            <div class="cr-bd-step"><strong>BurnRate:</strong>The <em>BurnRate</em> stat represents the fraction of total durability consumed per shot. It's a value between 0 and 1. A BurnRate of 0.01 means each shot consumes 1% of the weapon's durability, giving 100 total shots.</div>
+            <div class="cr-bd-step"><strong>Total shots:</strong> <em>1 ÷ BurnRate</em> gives the number of shots until the weapon breaks. Lower BurnRate = more shots = longer weapon life.</div>
+            <div class="cr-bd-step"><strong>Mod interaction:</strong>Mods with <em>BurnRate_Mult</em> scale the burn rate. A ×0.8 Mult means each shot consumes only 80% of the normal durability, extending weapon life by 25% (1/0.8 = 1.25×). A ×1.2 Mult shortens life to 83% of normal.</div>
+            <div class="cr-bd-step"><strong>Magazines perspective:</strong>Total magazines = (1 ÷ BurnRate) ÷ ClipSize. A weapon with 200 total shots and a 30-round magazine lasts ~6.7 full magazines.</div>
+            <div class="cr-bd-example"><strong>Example:</strong>BurnRate = 0.005, ClipSize = 30. Total shots = 1 ÷ 0.005 = <strong>200 shots</strong> = ~6.7 magazines. With a ×0.8 BurnRate mod: effective rate = 0.004, total = <strong>250 shots</strong> = ~8.3 magazines.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Data -->
+      <div class="cr-group">
+        <div class="cr-head">Live Data Integration</div>
+
+        <div class="cr-row">
+          <span class="cr-label">Live TTK annotation</span>
+          <code class="cr-formula">Live: [latest value] · [ratio]×</code>
+          <span class="cr-note">When PvP TTK CSV is loaded, daily median TTK from live matches is shown alongside the theoretical value. The ratio indicates how much slower real kills are (typically 5–22×).</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Bridging theory and reality:</strong>Theoretical TTK assumes perfect accuracy and optimal conditions. Live TTK from actual player matches includes misses, movement, cover usage, and target switching — making real kills much slower.
+            <div class="cr-bd-step"><strong>Data source:</strong>The PvP_TTK CSV contains daily median time-to-kill values per weapon, aggregated from actual PvP match telemetry. This is the time from first hit to kill in real engagements.</div>
+            <div class="cr-bd-step"><strong>Ratio interpretation:</strong>The ratio = <em>Live TTK ÷ Theoretical TTK</em>. A ratio of 8× means real kills take 8 times longer than the theoretical minimum. This ratio varies by weapon type: spray weapons (SMGs) tend to have lower ratios (5–10×) because sustained fire compensates for misses, while precision weapons (snipers) have higher ratios (15–22×) because each miss costs more time.</div>
+            <div class="cr-bd-step"><strong>Display:</strong>When live data is available for a weapon, it appears as an annotation next to the theoretical TTK value. The live value and ratio help designers judge whether a weapon's theoretical TTK translates to real-world performance as expected.</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Estimated live TTK</span>
+          <code class="cr-formula">Mechanical TTK ÷ Measured Hit Rate</code>
+          <span class="cr-note">When live CSVs are not loaded, uses built-in calibration data (per-weapon hit rates from ~17-22M rounds/day, 27 days). Confidence: ● high (measured), ● medium (per-weapon calibration), ● low (class estimate).</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Estimation without live data:</strong>When PvP TTK CSVs aren't loaded, the tool estimates what real TTK would be using built-in calibration data from historical telemetry.
+            <div class="cr-bd-step"><strong>Method:</strong>Divide the mechanical (theoretical) TTK by the measured hit rate for that weapon. If a weapon has a 0.5s theoretical TTK and players hit 20% of shots, the estimated live TTK = 0.5 ÷ 0.20 = 2.5s.</div>
+            <div class="cr-bd-step"><strong>Confidence tiers:</strong>
+              <br>● <strong>High</strong> — Direct per-weapon hit rate measurement from live data. Most accurate.
+              <br>● <strong>Medium</strong> — Per-weapon calibration from historical data (~17-22M rounds/day over 27 days). Good accuracy but may not reflect recent balance changes.
+              <br>● <strong>Low</strong> — Weapon class estimate (e.g., average SMG hit rate used for a new SMG without individual data). Rough approximation.</div>
+            <div class="cr-bd-step"><strong>When live CSVs are loaded:</strong>The calibration data is superseded by actual measured values. The confidence indicator changes to reflect the data source.</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Supported live CSVs</span>
+          <code class="cr-formula">PvP_TTK · HitShare · BulletHits · DmgPerRnd · Dispersion</code>
+          <span class="cr-note">Drag in any CSV from the LiveData/ folder. Auto-detected by column headers. Range bands: Close (0–20m), Medium (20–70m), Long (70–150m), Extreme (>150m).</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Five live data types:</strong>Each CSV type provides different telemetry insight. They're auto-detected by their column headers when loaded.
+            <div class="cr-bd-step"><strong>PvP_TTK:</strong>Daily median time-to-kill per weapon from PvP matches. Used for the live TTK annotation and ratio calculations. Columns include weapon name and daily median TTK values.</div>
+            <div class="cr-bd-step"><strong>HitShare:</strong>Per-weapon hit rate percentages, broken down by range band (Close/Medium/Long/Extreme). Used for accuracy presets and effective DPS estimates. Shows what fraction of shots actually land at each distance.</div>
+            <div class="cr-bd-step"><strong>BulletHits:</strong>Raw projectile hit counts per weapon. Useful for understanding usage volume — weapons with more data points have more reliable statistics. Also used to weight averages.</div>
+            <div class="cr-bd-step"><strong>DmgPerRnd:</strong>Average damage dealt per round fired (accounting for misses, falloff, and partial hits). Compares actual damage output to theoretical per-shot damage, revealing real-world efficiency.</div>
+            <div class="cr-bd-step"><strong>Dispersion:</strong>Measured cone spread from live gameplay. Compares actual shot dispersion to the weapon's configured dispersion profile, validating whether the cone-fire system behaves as designed.</div>
+          </div>
+        </div>
+
+        <div class="cr-row">
+          <span class="cr-label">Accuracy presets</span>
+          <code class="cr-formula">Auto (class) · Realistic 20% · Skilled 35% · Theoretical 75% · Perfect 100%</code>
+          <span class="cr-note">"Auto" uses median measured hit rate per weapon class from live data. When live hit share data is loaded, a firearm-specific preset is also shown.</span>
+          <button class="cr-breakdown-toggle" onclick="toggleCrBreakdown(this)"><span class="cr-chevron">▶</span>Breakdown</button>
+          <div class="cr-breakdown">
+            <strong>Choosing the right accuracy setting:</strong>The accuracy slider dramatically changes all DPS and TTK numbers. The presets provide calibrated starting points for different analysis scenarios.
+            <div class="cr-bd-step"><strong>Auto (class):</strong>Uses the median measured hit rate for the weapon's class (SMG, Shotgun, etc.) from live telemetry data. This varies by class — shotguns have higher hit rates than snipers because their spread compensates for aim imprecision. Best for realistic comparative analysis.</div>
+            <div class="cr-bd-step"><strong>Realistic (20%):</strong>Represents a typical player in typical conditions. Accounts for movement, stress, imperfect aim tracking, and target strafing. Good baseline for "how will this feel for most players."</div>
+            <div class="cr-bd-step"><strong>Skilled (35%):</strong>Represents an above-average player who tracks well but still misses on movement and at range. Useful for evaluating balance at higher skill tiers where DPS differences are more pronounced.</div>
+            <div class="cr-bd-step"><strong>Theoretical (75%):</strong>Near-perfect aim with minor misses. Useful for seeing how weapons perform in controlled tests or for very skilled players in close range. Reveals balance issues that only manifest at high accuracy.</div>
+            <div class="cr-bd-step"><strong>Perfect (100%):</strong>Every bullet hits. This is the raw mechanical TTK and DPS comparison. Useful for understanding the theoretical ceiling and weapon fire-rate/damage balance without accuracy as a variable.</div>
+            <div class="cr-bd-step"><strong>Firearm-specific:</strong>When HitShare live data is loaded, an additional per-weapon preset appears based on that weapon's actual measured hit rate. This gives the most accurate per-weapon estimate available.</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /.cr-dialog-body -->
+  </div><!-- /.cr-dialog -->
+</div><!-- /#cr-modal -->
+
+<!-- ── Balance Reference modal ── -->
+<div id="bal-ref-modal" class="cr-backdrop" style="display:none" onclick="if(event.target===this)this.style.display='none'">
+  <div class="cr-dialog" onclick="event.stopPropagation()">
+    <div class="cr-dialog-hdr">
+      <div>
+        <h2>Balance Reference</h2>
+        <p>How each chart in the Balance tab works, what it measures, and how to interpret the results.</p>
+      </div>
+      <button class="cr-close" onclick="document.getElementById('bal-ref-modal').style.display='none'" title="Close (Esc)">×</button>
+    </div>
+    <div class="cr-dialog-body">
+
+      <!-- Overview -->
+      <div class="cr-group">
+        <div class="cr-head">Overview</div>
+        <div class="cr-row">
+          <span class="cr-label">Health Check</span>
+          <span class="cr-note">Automated issue detection across 10 concern categories. Checks for missing critical stats (BaseDamage, FireRate, ClipSize), missing rarity tags, missing economy data, DPS and TTK outliers within weapon type (>3σ), rarity under/overperformers (>1.5σ from rarity band mean), value outliers (DPS/coin ratio >2σ), missing falloff curves, and negative numeric values. Severity levels: ● Error, 🟡 Warning, ● Info.</span>
+        </div>
+        <div class="cr-row">
+          <span class="cr-label">Weapon Type Overview</span>
+          <span class="cr-note">Heatmap of average metric values per weapon type. Each cell shows the type mean for that metric, colored green (best among types) to red (worst). Arrows indicate whether higher (↑) or lower (↓) is better for each column. Metrics include DPS, Sustained DPS, TTK, ETTK, Burst Damage, Dmg/Mag, Responsiveness, Kills/Mag, Recoil, and Dispersion. Click column headers to sort.</span>
+        </div>
+      </div>
+
+      <!-- Combat Performance -->
+      <div class="cr-group">
+        <div class="cr-head">Combat Performance</div>
+        <div class="cr-row">
+          <span class="cr-label">Custom Scatter</span>
+          <span class="cr-note">Plots any two metrics against each other for all filtered firearms. Use the X/Y axis dropdowns to explore correlations between stats (e.g. DPS vs TTK, Recoil vs Dispersion). Color grouping highlights weapon types or firing modes. Useful for identifying firearms that are strong in one dimension but weak in another.</span>
+        </div>
+        <div class="cr-row">
+          <span class="cr-label">PvP Kill Speed Matrix</span>
+          <span class="cr-note">Heatmap showing how quickly each firearm kills a full HP target under each shield scenario. For TTK/ETTK: colors show deviation from the target TTK (configurable in Settings → PvP Target TTK, default 2.5s) — red = kills too fast, neutral = on target, blue = kills too slow. For STK: green = fewer shots, red = more shots. Headshot mode applies the firearm's crit multiplier to HP damage only (not shield). Click column headers to sort by any scenario.</span>
+        </div>
+        <div class="cr-row">
+          <span class="cr-label">Metric by Firearm</span>
+          <span class="cr-note">Horizontal bar chart showing the selected metric's value for every firearm. Use the dropdown to switch between any available metric (DPS, TTK, Sustained DPS, recoil, etc.). Sort modes: "By Type" groups firearms by weapon type then sorts within each group; "Value ↓/↑" sorts all firearms by metric value.</span>
+        </div>
+        <div class="cr-row">
+          <span class="cr-label">Balance Score (Outlier Detection)</span>
+          <code class="cr-formula">√(dpsNorm² + ttkNorm² + sustainedDpsNorm² + shieldPenNorm²)</code>
+          <span class="cr-note">Multi-dimensional outlier score. Each metric is normalized as (value − typeMean) / typeMean within the firearm's type. Higher scores indicate firearms that deviate more from their type average across DPS, TTK, Sustained DPS, and Shield Penalty. Top 15 shown.</span>
+        </div>
+      </div>
+
+      <!-- Headshot Analysis -->
+      <div class="cr-group">
+        <div class="cr-head">Headshot Analysis</div>
+        <div class="cr-row">
+          <span class="cr-label">Headshot Advantage (% TTK Reduction)</span>
+          <code class="cr-formula">(bodyTTK − headshotTTK) / bodyTTK × 100</code>
+          <span class="cr-note">Percentage reduction in TTK when landing headshots vs body shots, grouped by shield scenario. Firearms with higher CriticalDamageMultiplier benefit more from headshots. Only firearms with CritMult > 1 are shown.</span>
+        </div>
+        <div class="cr-row">
+          <span class="cr-label">Body vs Headshot TTK</span>
+          <span class="cr-note">Scatter plot comparing body-shot TTK (X) vs headshot TTK (Y) at full HP. Points below the diagonal (red) line indicate firearms where headshots meaningfully reduce TTK. The further below the line, the greater the headshot advantage. Shield-aware when a shield is active.</span>
+        </div>
+      </div>
+
+      <!-- Survivability -->
+      <div class="cr-group">
+        <div class="cr-head">Survivability</div>
+        <div class="cr-row">
+          <span class="cr-label">Shield Impact (% TTK Increase)</span>
+          <code class="cr-formula">(shieldedTTK − unshieldedTTK) / unshieldedTTK × 100</code>
+          <span class="cr-note">Shows how much each shield type increases a firearm's TTK compared to an unshielded target. Higher values mean the firearm struggles more against that shield. Firearms sorted by worst-case penalty by default; use sort toggles to change order.</span>
+        </div>
+        <div class="cr-row">
+          <span class="cr-label">Magazine Forgiveness</span>
+          <code class="cr-formula">forgiveness = clipSize / shotsToKill</code>
+          <span class="cr-note">Scatter of Shots to Kill (X) vs Magazine Size (Y). The red diagonal (forgiveness = 1.0) means every shot must land. The green line (forgiveness = 2.0) means you can miss half. Points further above the red line have more room for missed shots. Shield-aware when a shield is active.</span>
+        </div>
+      </div>
+
+      <!-- Progression & Economy -->
+      <div class="cr-group">
+        <div class="cr-head">Progression &amp; Economy</div>
+        <div class="cr-row">
+          <span class="cr-label">Upgrade Tier Scaling</span>
+          <span class="cr-note">Horizontal bar chart showing each firearm's total % improvement from Tier I to max tier. Sorted by scaling amount so outliers are immediately visible. Firearms that scale significantly more than average are highlighted in gold; those that scale significantly less are highlighted in red. The dashed line marks the mean scaling across all firearms. Switch between DPS, TTK, and Sustained TTK metrics.</span>
+        </div>
+        <div class="cr-row">
+          <span class="cr-label">Rarity vs Efficacy</span>
+          <span class="cr-note">Scatter plot of firearm rarity (Common→Legendary) vs the selected performance metric. The dashed trend line connects per-rarity averages — ideally it rises as rarity increases. Firearms flagged in the outlier table deviate more than 1.5σ from their rarity band's average, indicating they may be too strong or too weak for their rarity tier.</span>
+        </div>
+        <div class="cr-row">
+          <span class="cr-label">Value Efficiency</span>
+          <code class="cr-formula">efficiency = metric / coinValue (or coinValue / metric for lower-is-better)</code>
+          <span class="cr-note">Scatter of the selected performance metric (X) vs coin/scrap value (Y), colored by rarity. The dashed regression line shows the expected cost-to-performance trend with R² fit. Firearms far below the line are bargains; firearms far above are overpriced. Outlier table flags firearms beyond 1.5σ from mean efficiency. Only visible when economy CSV is loaded.</span>
+        </div>
+      </div>
+
+      <!-- Range -->
+      <div class="cr-group">
+        <div class="cr-head">Range</div>
+        <div class="cr-row">
+          <span class="cr-label">Damage Falloff Curves</span>
+          <span class="cr-note">Line chart of each firearm's damage multiplier vs distance, sampled from the engine's UCurveFloat falloff curves. A multiplier of 1.0 means full damage; lower values reduce per-shot damage at that range. Only visible when the falloff CSV export is loaded. Firearms without falloff curves show no line.</span>
+        </div>
+      </div>
+
+    </div><!-- /.cr-dialog-body -->
+  </div><!-- /.cr-dialog -->
+</div><!-- /#bal-ref-modal -->
+
+<!-- Settings modal -->
+<div id="settings-modal" class="settings-backdrop" style="display:none" onclick="if(event.target===this){this.style.display='none';renderActiveTab()}">
+  <div class="settings-dialog" onclick="event.stopPropagation()">
+    <div class="settings-hdr">
+      <h2>⚙ Settings</h2>
+      <button class="cr-close" onclick="document.getElementById('settings-modal').style.display='none';renderActiveTab()" title="Close (Esc)">×</button>
+    </div>
+    <div class="settings-body">
+      <!-- ── Combat ── -->
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:2px 0 6px;border-bottom:1px solid var(--border);margin-bottom:4px">Combat</div>
+
+      <div class="settings-row">
+        <div class="settings-label">Player Max HP
+          <small>Base player health used for TTK, STK, and kill calculations across all tabs (except the Simulation tab which has its own Target HP input)</small>
+        </div>
+        <input type="number" id="settings-player-hp" class="settings-input" value="100" min="1" max="9999">
+      </div>
+
+      <!-- Headshot Hit Rate moved to Simulation tab → Combat Scenario panel -->
+
+      <!-- ── Data ── -->
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:10px 0 6px;border-bottom:1px solid var(--border);margin-bottom:4px">Data</div>
+
+      <div class="settings-row">
+        <div class="settings-label">Default Quality Tier
+          <small>Quality tier applied when a new CSV is loaded. Existing quality selections are not changed.</small>
+        </div>
+        <select id="settings-default-quality" class="settings-input" style="width:100px">
+          <option value="0">I (Base)</option>
+          <option value="1">II</option>
+          <option value="2">III</option>
+          <option value="3">IV</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <div class="settings-label">Include Developer-Only Items
+          <small>When enabled, items marked as non-UserFacing (e.g. DeveloperOnly, Hidden) are included in the analysis. Requires re-parsing loaded CSVs.</small>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+          <input type="checkbox" id="settings-include-dev" style="width:auto;accent-color:var(--accent)">
+          <span style="font-size:12px;color:var(--text)">Show dev items</span>
+        </label>
+      </div>
+
+      <!-- ── Balance & Outlier Detection ── -->
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:10px 0 6px;border-bottom:1px solid var(--border);margin-bottom:4px">Balance & Outlier Detection</div>
+
+      <div class="settings-row">
+        <div class="settings-label">PvP Target TTK
+          <small>Target time-to-kill (seconds) used as the center point for the PvP Kill Speed Matrix heatmap. Below = kills too fast (red), above = kills too slow (blue).</small>
+        </div>
+        <input type="number" id="settings-pvp-target-ttk" class="settings-input" value="2.5" min="0.5" max="10.0" step="0.25" style="width:80px">
+      </div>
+
+      <div class="settings-row">
+        <div class="settings-label">DPS / TTK Outlier Sigma
+          <small>Standard-deviation threshold for flagging DPS and TTK outliers in the Balance Health Check. Lower = more flags.</small>
+        </div>
+        <input type="number" id="settings-outlier-sigma" class="settings-input" value="3.0" min="1.0" max="5.0" step="0.5" style="width:80px">
+      </div>
+
+      <div class="settings-row">
+        <div class="settings-label">Rarity Sigma
+          <small>σ threshold for detecting under/over-performers within each rarity tier. Lower = more firearms flagged.</small>
+        </div>
+        <input type="number" id="settings-rarity-sigma" class="settings-input" value="1.5" min="0.5" max="3.0" step="0.5" style="width:80px">
+      </div>
+
+      <div class="settings-row">
+        <div class="settings-label">Value Sigma
+          <small>σ threshold for economy value outlier detection. Lower = more items flagged as over/under-valued.</small>
+        </div>
+        <input type="number" id="settings-value-sigma" class="settings-input" value="2.0" min="1.0" max="4.0" step="0.5" style="width:80px">
+      </div>
+
+      <!-- ── Mod Combo Thresholds ── -->
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:10px 0 6px;border-bottom:1px solid var(--border);margin-bottom:4px">Mod Combo Health Check</div>
+
+      <div class="settings-row">
+        <div class="settings-label">TTK Threshold
+          <small>Theoretical TTK below this value (seconds) flags a weapon+tier+mod combination as dangerously fast.</small>
+        </div>
+        <input type="number" id="settings-combo-ttk" class="settings-input" value="0.5" min="0.1" max="3.0" step="0.1" style="width:80px">
+      </div>
+
+      <div class="settings-row">
+        <div class="settings-label">DPS Threshold
+          <small>DPS above this value flags a weapon+tier+mod combination as an outlier.</small>
+        </div>
+        <input type="number" id="settings-combo-dps" class="settings-input" value="500" min="100" max="2000" step="50" style="width:80px">
+      </div>
+
+      <!-- ── Display ── -->
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:10px 0 6px;border-bottom:1px solid var(--border);margin-bottom:4px">Display</div>
+
+      <div class="settings-row">
+        <div class="settings-label">Default Sim Range
+          <small>Engagement range pre-selected when opening the Simulation tab.</small>
+        </div>
+        <select id="settings-default-range" class="settings-input" style="width:120px">
+          <option value="close">Close</option>
+          <option value="medium">Medium</option>
+          <option value="long">Long</option>
+          <option value="extreme">Extreme</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <div class="settings-label">Chart Point Size
+          <small>Radius of data points on scatter/bubble charts (3–10). Does not affect reference lines.</small>
+        </div>
+        <input type="number" id="settings-point-size" class="settings-input" value="6" min="3" max="10" step="1" style="width:80px">
+      </div>
+
+      <!-- ── Refresh ── -->
+      <!-- ── Data Management ── -->
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:10px 0 6px;border-bottom:1px solid var(--border);margin-bottom:4px">Data Management</div>
+
+      <div class="settings-row">
+        <div class="settings-label">Refresh from Assets
+          <small>Re-exports all CSVs from the editor's in-memory assets and reloads the tool. Use after reverting files in P4. Note: if assets were reverted on disk, you may need to restart the editor for UE to pick up the changes.</small>
+        </div>
+        <button id="settings-refresh-btn" style="padding:6px 16px;background:rgba(84,200,232,.1);border:1px solid rgba(84,200,232,.3);border-radius:var(--radius);color:rgba(84,200,232,.9);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Refresh</button>
+      </div>
+
+      <!-- ── CSV Archive (UE host only — hidden by default, shown by ue-bridge.js) ── -->
+      <div id="settings-archive-section" style="display:none">
+        <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:10px 0 6px;border-bottom:1px solid var(--border);margin-bottom:4px">CSV Archive</div>
+
+        <div class="settings-row">
+          <div class="settings-label">Archived CSVs
+            <small>Files currently stored <code>/</code> maximum allowed before the oldest are pruned on the next export. Stored in <code>Saved/Items/Export/Archive/</code>. Minimum 1.</small>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums">
+            <span id="settings-archive-count" style="color:var(--text);font-weight:600">—</span>
+            <span style="color:var(--muted)">/</span>
+            <input type="number" id="settings-archive-limit" class="settings-input" value="200" min="1" step="1" style="width:80px">
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-label">Manage Archive
+            <small>Open the archive folder in Windows Explorer, or permanently delete every CSV inside. The currently-loaded export is unaffected by Clear.</small>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button id="settings-archive-open-btn" style="padding:6px 16px;background:rgba(84,200,232,.1);border:1px solid rgba(84,200,232,.3);border-radius:var(--radius);color:rgba(84,200,232,.9);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Open</button>
+            <button id="settings-archive-clear-btn" style="padding:6px 16px;background:rgba(229,62,65,.1);border:1px solid rgba(229,62,65,.3);border-radius:var(--radius);color:rgba(229,62,65,.9);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Clear</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Load Additional CSVs ── -->
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:10px 0 6px;border-bottom:1px solid var(--border);margin-bottom:4px">Load Additional Data</div>
+
+      <div class="settings-row" style="flex-direction:column;align-items:stretch">
+        <div class="settings-label" style="margin-bottom:8px">
+          Load CSV Files
+          <small>Load economy data, live telemetry, or any other CSV that isn't auto-exported by the editor. Files are auto-detected by column headers.</small>
+        </div>
+        <!-- Browser mode: drop zone + file input -->
+        <div id="settings-drop-zone" style="border:2px dashed var(--border);border-radius:var(--radius);padding:20px;text-align:center;cursor:pointer;transition:border-color .15s, background .15s">
+          <input type="file" id="settings-file-input" accept=".csv" multiple style="display:none">
+          <div style="font-size:24px;margin-bottom:6px"></div>
+          <div style="font-size:13px;font-weight:600;color:var(--text)">Drop CSV files here</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px">or click to browse</div>
+        </div>
+        <!-- UE mode: path input + load button (native file dialogs don't work in CEF) -->
+        <div id="settings-ue-load" style="display:none">
+          <div style="display:flex;gap:8px;align-items:stretch">
+            <input type="text" id="settings-ue-path" placeholder="Paste file or folder path..." style="flex:1;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;color:var(--text);font:inherit;font-size:12px;outline:none">
+            <button id="settings-ue-load-btn" style="padding:8px 16px;background:rgba(255,200,8,.12);border:1px solid rgba(255,200,8,.3);border-radius:var(--radius);color:var(--accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">
+               Load
+            </button>
+          </div>
+          <div style="font-size:10px;color:var(--muted);margin-top:4px">Paste a .csv file path or a folder path to load all CSVs in it</div>
+        </div>
+        <div style="font-size:10px;color:var(--muted);margin-top:6px;line-height:1.6">
+          Economy (Firearms/Equipment) · Live Telemetry (PvP TTK, Hit Rate, Range, Damage, Dispersion, Encounters)
+        </div>
+        <div id="settings-drop-log" style="display:none;margin-top:8px;font-size:11px;color:var(--green)"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="firearm-ui.js"></script>
+</body>
+</html>
